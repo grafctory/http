@@ -10,6 +10,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.7.0](https://github.com/grafctory/http/compare/v0.6.2...HEAD)
 
+### Added
+
+- `isRejection()` in `@grafctory/http/success` recognises the problems `success()` raises for unsuccessful responses,
+  so a consumer may drop the requests the origin turned down while propagating every other failure
+
 ### Changed
 
 - **Breaking**: `@grafctory/http/monitor` answers an exchange failing without a response as an RFC 9209 intermediary

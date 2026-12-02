@@ -24,6 +24,9 @@
  * problem, or normalised into one, so that a handler branches on problem details without first telling apart what it
  * was handed.
  *
+ * The problems raised for unsuccessful responses remain recognisable as such, so a consumer may drop the requests the
+ * origin turned down while propagating every other failure.
+ *
  * **Usage**
  *
  * ```typescript
@@ -50,7 +53,7 @@
  */
 
 import { isAny, isError, isNumber, isObject, isOptional, isString, isValue, key, type Value } from "@grafctory/core";
-import { immutable } from "@grafctory/core/values";
+import { immutable, seal } from "@grafctory/core/values";
 import { type Fetch, type Middleware, NetworkError } from "../index.js";
 
 
@@ -64,6 +67,8 @@ const Members = immutable({
 	report: (v: unknown) => isOptional(v, isValue)
 
 });
+
+const Rejection = Symbol("rejection");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -80,7 +85,7 @@ const Members = immutable({
  * already carrying it.
  *
  * {@link success} reports failed exchanges in this shape, so a client assembled with it surfaces transport failures
- * and error responses alike as problem details.
+ * and error responses alike as problem details. {@link isRejection} recognises the problems raised for error responses.
  *
  * @example
  *
@@ -161,11 +166,38 @@ export function isProblem(value: unknown): value is Problem {
 }
 
 /**
+ * Checks if a value is a {@link Problem} raised by {@link success} for an unsuccessful response.
+ *
+ * Tells a request the origin turned down apart from every other failure, so a consumer may drop such requests while
+ * propagating the rest:
+ *
+ * ```typescript
+ * send(request).then(response => [response], error => isRejection(error) ? [] : Promise.reject(error))
+ * ```
+ *
+ * The problems {@link success} raises for transport failures are not rejections. Nor are the problems raised by any
+ * other layer.
+ *
+ * A rejection stays recognisable wherever it is relayed. A middleware failing its own exchange with the rejection of a
+ * sub-request thus raises a rejection of the outer exchange. A spread copy such as `{ ...problem }` is no longer
+ * recognised as a rejection, so the middleware may relay one to avoid this.
+ *
+ * @param value The value to check
+ *
+ * @returns True if `value` is a problem {@link success} raised for an unsuccessful response; false otherwise
+ */
+export function isRejection(value: unknown): value is Problem {
+
+	return isProblem(value) && seal(value, Rejection) === true;
+
+}
+
+/**
  * Converts a value to a {@link Problem}.
  *
  * Normalises whatever a failed exchange surfaces into a single shape callers may branch on:
  *
- * - a value already qualifying as a {@link Problem} is taken as it stands
+ * - a value already qualifying as a {@link Problem}, {@link isRejection | rejections} included, is taken as it stands
  * - an {@link !Error Error} contributes its name as `title` and its message as `detail`
  * - any other JSON value is carried as `report`
  * - anything else is rendered as `detail`
@@ -222,6 +254,8 @@ export function toProblem(value: unknown): Problem {
  *   - JSON-based media types, for example `application/json`, `application/ld+json` or `application/problem+json`: the
  *     parsed JSON payload
  *   - other media types, or a body that fails to parse: no `report`
+ *
+ *   The problem is recognised by {@link isRejection}, which tells it apart from every other failure
  * - **The wrapped implementation rejects with an `Error`** (network failures, timeouts, CORS denials): the promise
  *   rejects with a {@link Problem} carrying the {@link NetworkError} status and a rendering of the error as `detail`
  * - **The wrapped implementation rejects with any other value** (typically a {@link Problem} raised by an inner
@@ -271,74 +305,29 @@ export function success(): Middleware {
 
 			} else {
 
-				const mime = response.headers.get("Content-Type");
+				const mime = response.headers.get("Content-Type") ?? "";
 
-				if ( /^text\/plain\b/i.test(mime ?? "") ) {
+				const problem: Problem = {
 
-					return response.text()
+					status: response.status,
+					detail: response.statusText
 
-						.catch(_ => {
+				};
 
-							throw immutable<Problem>({
+				const report = /^text\/plain\b/i.test(mime) ? response.text()
+					: /[\/+]json\b/i.test(mime) ? response.json()
+					: undefined;
 
-								status: response.status,
-								detail: response.statusText
+				return (report === undefined ? Promise.resolve(problem) : report.then(
+					value => ({ ...problem, report: value }),
+					_ => problem
+				))
 
-							});
+					.then(rejected => {
 
-						})
-
-						.then(value => {
-
-							throw immutable<Problem>({
-
-								status: response.status,
-								detail: response.statusText,
-
-								report: value
-
-							});
-
-						});
-
-				} else if ( /[\/+]json\b/i.test(mime ?? "") ) {
-
-					return response.json()
-
-						.catch(_ => {
-
-							throw immutable<Problem>({
-
-								status: response.status,
-								detail: response.statusText
-
-							});
-
-						})
-
-						.then(value => {
-
-							throw immutable<Problem>({
-
-								status: response.status,
-								detail: response.statusText,
-
-								report: value
-
-							});
-
-						});
-
-				} else {
-
-					throw immutable<Problem>({
-
-						status: response.status,
-						detail: response.statusText
+						throw seal(rejected, Rejection, true);
 
 					});
-
-				}
 
 			}
 

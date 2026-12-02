@@ -16,7 +16,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { NetworkError } from "../index.js";
-import { isProblem, type Problem, success, toProblem } from "./success.js";
+import { isProblem, isRejection, type Problem, success, toProblem } from "./success.js";
 
 
 describe("isProblem()", () => {
@@ -67,6 +67,106 @@ describe("isProblem()", () => {
 		["an error", new Error("Network error")]
 	])("should reject %s", (_, value) => {
 		expect(isProblem(value)).toBeFalsy();
+	});
+
+});
+
+describe("isRejection()", () => {
+
+	function raise(base: typeof fetch): Promise<Problem> {
+		return success()(base)("https://api.example.com/data").catch((e: unknown) => e as Problem);
+	}
+
+
+	describe("problems raised for unsuccessful responses", () => {
+
+		function respond(body: BodyInit | null, type?: string): Response {
+			return new Response(body, {
+				status: 404,
+				statusText: "Not Found",
+				headers: type === undefined ? {} : { "Content-Type": type }
+			});
+		}
+
+		function reject(response: Response): Promise<Problem> {
+			return raise(vi.fn<typeof fetch>().mockResolvedValue(response));
+		}
+
+		function unreadable(): ReadableStream {
+			return new ReadableStream({ start: controller => controller.error(new Error("Read error")) });
+		}
+
+
+		it.each([
+			["a text/plain body", respond("Resource not found", "text/plain")],
+			["an unreadable text/plain body", respond(unreadable(), "text/plain")],
+			["a JSON body", respond(JSON.stringify({ error: "missing" }), "application/json")],
+			["a malformed JSON body", respond("{", "application/json")],
+			["another content type", respond("<p>Not Found</p>", "text/html")],
+			["no content type", respond(null)]
+		])("should accept the problem raised for a response with %s", async (_, response) => {
+			expect(isRejection(await reject(response))).toBeTruthy();
+		});
+
+		it("should accept a rejection relayed by an outer success()", async () => {
+			const error = await raise(success()(vi.fn<typeof fetch>().mockResolvedValue(respond(null))));
+
+			expect(isRejection(error)).toBeTruthy();
+		});
+
+		it("should keep the mark through toProblem()", async () => {
+			expect(isRejection(toProblem(await reject(respond(null))))).toBeTruthy();
+		});
+
+		it("should reject a copy of a rejection", async () => {
+			const error = await reject(respond(null));
+
+			expect(isRejection({ ...error })).toBeFalsy();
+		});
+
+		it("should leave the problem shape unaffected", async () => {
+			const error = await reject(respond("Resource not found", "text/plain"));
+
+			expect(isProblem(error)).toBeTruthy();
+			expect(Object.isFrozen(error)).toBeTruthy();
+			expect(Object.keys(error)).toEqual(["status", "detail", "report"]);
+			expect(JSON.stringify(error)).toBe(JSON.stringify({
+				status: 404,
+				detail: "Not Found",
+				report: "Resource not found"
+			}));
+		});
+
+	});
+
+	describe("other failures", () => {
+
+		it("should reject a problem converted from a transport failure", async () => {
+			const error = await raise(vi.fn<typeof fetch>().mockRejectedValue(new TypeError("Failed to fetch")));
+
+			expect(isRejection(error)).toBeFalsy();
+		});
+
+		it.each([
+			["a plain problem", { status: 404, detail: "Not Found" }],
+			["a normalised problem", toProblem({ status: 404, detail: "Not Found" })]
+		])("should reject %s relayed from an inner layer", async (_, problem) => {
+			const error = await raise(vi.fn<typeof fetch>().mockRejectedValue(problem));
+
+			expect(error).toBe(problem);
+			expect(isRejection(error)).toBeFalsy();
+		});
+
+		it.each([
+			["null", null],
+			["undefined", undefined],
+			["a number", 404],
+			["an error", new Error("Not Found")],
+			["a problem look-alike", { status: 404 }]
+		])("should reject %s", (_, value) => {
+			expect(isRejection(value)).toBeFalsy();
+		});
+
 	});
 
 });
