@@ -16,6 +16,7 @@
 
 import { describe, expect, it, type Mock, vi } from "vitest";
 import { sleep } from "@grafctory/core/async";
+import { getProxyError } from "../index.core.js";
 import { type Fetch, GatewayTimeout } from "../index.js";
 import { timeout } from "./timeout.js";
 
@@ -141,6 +142,30 @@ describe("timeout()", () => {
 			const response = await timeout(limit)(stalling())(url);
 
 			expect(response.status).toBe(GatewayTimeout);
+
+		});
+
+		it("should state a response timeout as the proxy error of a gateway timeout", async () => {
+
+			const response = await timeout(limit)(stalling())(url);
+
+			expect(getProxyError(response)).toBe("http_response_timeout");
+
+		});
+
+		it("should state the target of a timed out exchange as the URL", async () => {
+
+			const response = await timeout(limit)(stalling())(new Request(url));
+
+			expect(response.url).toBe(url);
+
+		});
+
+		it("should state a relative target as submitted", async () => {
+
+			const response = await timeout(limit)(stalling())("/data");
+
+			expect(response.url).toBe("/data");
 
 		});
 

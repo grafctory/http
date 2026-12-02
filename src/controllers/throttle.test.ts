@@ -16,6 +16,7 @@
 
 import { describe, expect, it, type Mock, vi } from "vitest";
 import { type Fetch } from "../index.js";
+import { monitor } from "./monitor.js";
 import { throttle } from "./throttle.js";
 
 
@@ -133,6 +134,83 @@ describe("throttle()", () => {
 			await throttle({ attempts: 2 })(mock)(url, init);
 
 			expect(mock.mock.calls).toEqual([ [ url, init ], [ url, init ] ]);
+
+		});
+
+	});
+
+	describe("proxy errors", () => {
+
+		/**
+		 * Creates a response failing on the given status, stating the given proxy error.
+		 */
+		function proxied(status: number, error: string): Response {
+
+			return new Response(null, { status, headers: { "Proxy-Status": `cdn.example; error=${error}` } });
+
+		}
+
+
+		it.each([
+			[ "connection_refused", 502 ],
+			[ "connection_terminated", 502 ],
+			[ "connection_timeout", 504 ],
+			[ "dns_timeout", 504 ],
+			[ "destination_unavailable", 502 ],
+			[ "http_response_timeout", 504 ]
+		])("should retry exchanges failing on <%s>", async (error, status) => {
+
+			const response = new Response();
+			const mock = serving(proxied(status, error), response);
+
+			await expect(throttle({ attempts: 2 })(mock)(url)).resolves.toBe(response);
+
+			expect(mock).toHaveBeenCalledTimes(2);
+
+		});
+
+		it.each([
+			[ "dns_error", 502 ],
+			[ "tls_certificate_error", 502 ],
+			[ "tls_protocol_error", 502 ],
+			[ "http_request_error", 400 ],
+			[ "proxy_internal_error", 500 ]
+		])("should relay exchanges failing on <%s> as they stand", async (error, status) => {
+
+			const response = proxied(status, error);
+			const mock = serving(response);
+
+			await expect(throttle({ attempts: 3 })(mock)(url)).resolves.toBe(response);
+
+			expect(mock).toHaveBeenCalledTimes(1);
+
+		});
+
+		it("should retry on the status a response whose proxy status states no error", async () => {
+
+			const response = new Response();
+			const mock = serving(new Response(null, {
+				status: 503,
+				headers: { "Proxy-Status": "cdn.example; received-status=503" }
+			}), response);
+
+			await expect(throttle({ attempts: 2 })(mock)(url)).resolves.toBe(response);
+
+			expect(mock).toHaveBeenCalledTimes(2);
+
+		});
+
+		it("should retry transient failures answered by a monitor declared after it", async () => {
+
+			const response = new Response();
+			const cause = Object.assign(new Error(), { code: "ECONNREFUSED" });
+			const mock = vi.fn<Fetch>()
+				.mockRejectedValueOnce(new TypeError("fetch failed", { cause }))
+				.mockResolvedValue(response);
+
+			await expect(throttle({ attempts: 2 })(monitor({})(mock))(url)).resolves.toBe(response);
+
+			expect(mock).toHaveBeenCalledTimes(2);
 
 		});
 

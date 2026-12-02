@@ -24,6 +24,9 @@
  * Malformed input is reported as stated or as missing, never as an error, so the consumer decides how to handle
  * whatever a peer got wrong.
  *
+ * Failures no server answered are turned into synthetic responses stating why, as an intermediary would state them on
+ * the origin's behalf. The proxy error a response states, whoever answered it, is read back from `Proxy-Status`.
+ *
  * @module
  *
  * @see {@link https://www.rfc-editor.org/rfc/rfc9110#section-5 RFC 9110 § 5 - Fields}
@@ -208,6 +211,84 @@ const MediaTypes = immutable<{ readonly [extension: string]: string }>({
 	svg: "image/svg+xml"
 
 });
+
+
+/**
+ * The identifier synthetic responses state for the client in their `Proxy-Status` member.
+ *
+ * @see {@link https://www.rfc-editor.org/rfc/rfc9209#section-2 RFC 9209 § 2 - The Proxy-Status HTTP Field}
+ */
+const ProxyIdentifier = "grafctory";
+
+/**
+ * The status a synthetic response answers each proxy error type with, as RFC 9209 recommends.
+ *
+ * Stated as literals, as the status constants live in the root module, which re-exports this one.
+ *
+ * @see {@link https://www.rfc-editor.org/rfc/rfc9209#section-2.3 RFC 9209 § 2.3 - Proxy Error Types}
+ */
+const ProxyStatuses = immutable<{ readonly [error in ProxyError]: number }>({
+
+	http_request_error: 400,
+
+	dns_error: 502,
+	dns_timeout: 504,
+
+	connection_refused: 502,
+	connection_timeout: 504,
+	connection_terminated: 502,
+
+	tls_certificate_error: 502,
+	tls_protocol_error: 502,
+
+	destination_unavailable: 502,
+	http_response_timeout: 504
+
+});
+
+/**
+ * The longest reason phrase a synthetic response states, in characters.
+ */
+const ReasonLimit = 200;
+
+/**
+ * The characters a reason phrase may not state, that is anything but tabs, visible ASCII and `obs-text`.
+ *
+ * @see {@link https://www.rfc-editor.org/rfc/rfc9112#section-4 RFC 9112 § 4 - Status Line}
+ */
+const ReasonPattern = /[^\t\x20-\x7E\x80-\xFF]/g;
+
+/**
+ * The characters a structured field string may not state, that is anything but visible ASCII and spaces.
+ *
+ * @see {@link https://www.rfc-editor.org/rfc/rfc9651#section-3.3.3 RFC 9651 § 3.3.3 - Strings}
+ */
+const StringPattern = /[^\x20-\x7E]/g;
+
+/**
+ * The characters a structured field string escapes with a backslash.
+ *
+ * @see {@link https://www.rfc-editor.org/rfc/rfc9651#section-3.3.3 RFC 9651 § 3.3.3 - Strings}
+ */
+const EscapedPattern = /[\\"]/g;
+
+
+/**
+ * A proxy error type, naming why an intermediary answered an exchange in place of the origin server.
+ *
+ * @see {@link https://www.rfc-editor.org/rfc/rfc9209#section-2.3 RFC 9209 § 2.3 - Proxy Error Types}
+ */
+export type ProxyError =
+	| "http_request_error"
+	| "dns_error"
+	| "dns_timeout"
+	| "connection_refused"
+	| "connection_timeout"
+	| "connection_terminated"
+	| "tls_certificate_error"
+	| "tls_protocol_error"
+	| "destination_unavailable"
+	| "http_response_timeout"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -618,5 +699,74 @@ export function parseItem(value: Nullable<string>): readonly [value: string, par
 		.filter(parameter => parameter !== "")
 		.map(parameter => parseParameter(parameter))
 	)];
+
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+/**
+ * Creates a synthetic response answering an exchange in place of the origin server.
+ *
+ * Answers as an intermediary would on the origin's behalf, so that a failure no server answered is handled as any
+ * other unsuccessful response:
+ *
+ * - `status` is the one RFC 9209 recommends for `error`
+ * - `statusText` states `details`, reduced to the characters a reason phrase admits and clipped, so that a consumer
+ *   reading the reason phrase alone still learns why the exchange failed
+ * - `Proxy-Status` states the client identifier, `error`, and `details` reduced to the characters a structured field
+ *   string admits
+ * - `url` states `target`, on clones too, as a response takes no URL when it is constructed
+ *
+ * @param target The URL of the exchange being answered
+ * @param error The proxy error type naming why the exchange is answered in place of the origin server
+ * @param details A description of the failure, for instance the reason a transport stated
+ *
+ * @returns A bodiless response stating `error` and `details` under the status RFC 9209 recommends for `error`
+ *
+ * @see {@link https://www.rfc-editor.org/rfc/rfc9209 RFC 9209 - The Proxy-Status HTTP Response Header Field}
+ */
+export function createProxyResponse(target: string, error: ProxyError, details: string): Response {
+
+	const escaped = details.replace(StringPattern, "").replace(EscapedPattern, "\\$&");
+
+	const response = new Response(null, {
+
+		status: ProxyStatuses[error],
+		statusText: details.replace(ReasonPattern, "").slice(0, ReasonLimit),
+
+		headers: { "Proxy-Status": `${ProxyIdentifier}; error=${error}; details="${escaped}"` }
+
+	});
+
+	// the target is stated on the instance, as a response takes no URL when it is constructed, and cloning is
+	// answered by building the response again, as a clone would state no URL of its own
+
+	return Object.defineProperties(response, {
+
+		url: { value: target },
+		clone: { value: (): Response => createProxyResponse(target, error, details) }
+
+	});
+
+}
+
+/**
+ * Retrieves the proxy error a response states.
+ *
+ * Reads the first `Proxy-Status` member stating an `error` parameter, whoever the intermediary stating it, so that a
+ * failure reported by a gateway along the path reads the same as one reported by the client stack.
+ *
+ * @param response The response the proxy error is to be retrieved from
+ *
+ * @returns The error type stated by the first `Proxy-Status` member stating one, as stated; `undefined` if none does
+ *
+ * @see {@link https://www.rfc-editor.org/rfc/rfc9209#section-2 RFC 9209 § 2 - The Proxy-Status HTTP Field}
+ */
+export function getProxyError(response: Response): undefined | string {
+
+	return parseList(response.headers.get("proxy-status"))
+		.map(member => parseItem(member)[1].get("error"))
+		.find(error => error !== undefined);
 
 }

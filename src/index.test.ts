@@ -16,7 +16,9 @@
 
 import { describe, expect, it, vi } from "vitest";
 import {
+	createProxyResponse,
 	getHeaders,
+	getProxyError,
 	getMedia,
 	getMethod,
 	getTarget,
@@ -677,6 +679,154 @@ describe("parseItem()", () => {
 	it.each([ null, undefined, "", "  " ])("should report no value and no parameter for <%s>", async value => {
 
 		expect(parseItem(value)).toStrictEqual([ "", new Map() ]);
+
+	});
+
+});
+
+
+describe("createProxyResponse()", () => {
+
+	it.each([
+		[ "http_request_error", 400 ],
+		[ "dns_error", 502 ],
+		[ "dns_timeout", 504 ],
+		[ "connection_refused", 502 ],
+		[ "connection_timeout", 504 ],
+		[ "connection_terminated", 502 ],
+		[ "tls_certificate_error", 502 ],
+		[ "tls_protocol_error", 502 ],
+		[ "destination_unavailable", 502 ],
+		[ "http_response_timeout", 504 ]
+	] as const)("should answer <%s> with <%i>", async (error, status) => { // literal types narrow rows to ProxyError
+
+		expect(createProxyResponse(url, error, "reason").status).toBe(status);
+
+	});
+
+	it("should state the error and the details in the proxy status", async () => {
+
+		const response = createProxyResponse(url, "connection_refused", "connect ECONNREFUSED 127.0.0.1:443");
+
+		expect(response.headers.get("proxy-status"))
+			.toBe("grafctory; error=connection_refused; details=\"connect ECONNREFUSED 127.0.0.1:443\"");
+
+	});
+
+	it("should escape quotes and backslashes in the details", async () => {
+
+		const response = createProxyResponse(url, "destination_unavailable", "a \"b\" \\c");
+
+		expect(response.headers.get("proxy-status"))
+			.toBe("grafctory; error=destination_unavailable; details=\"a \\\"b\\\" \\\\c\"");
+
+	});
+
+	it("should drop from the details the characters a structured field string doesn't admit", async () => {
+
+		const response = createProxyResponse(url, "destination_unavailable", "a\tb\nc é");
+
+		expect(response.headers.get("proxy-status"))
+			.toBe("grafctory; error=destination_unavailable; details=\"abc \"");
+
+	});
+
+	it("should state the details as the reason phrase", async () => {
+
+		expect(createProxyResponse(url, "connection_refused", "fetch failed (ECONNREFUSED)").statusText)
+			.toBe("fetch failed (ECONNREFUSED)");
+
+	});
+
+	it("should drop from the reason phrase the characters it doesn't admit", async () => {
+
+		expect(createProxyResponse(url, "destination_unavailable", "a\nb…c\té").statusText)
+			.toBe("abc\té");
+
+	});
+
+	it("should clip an overlong reason phrase", async () => {
+
+		const details = "x".repeat(500);
+		const { statusText } = createProxyResponse(url, "destination_unavailable", details);
+
+		expect(statusText).toMatch(/^x+$/);
+		expect(statusText.length).toBeLessThan(details.length);
+
+	});
+
+	it("should state the target as its URL", async () => {
+
+		expect(createProxyResponse(url, "dns_error", "reason").url).toBe(url);
+
+	});
+
+	it("should state the target, status, reason phrase and proxy status on clones", async () => {
+
+		const response = createProxyResponse(url, "dns_error", "reason");
+		const clone = response.clone();
+
+		expect(clone.url).toBe(url);
+		expect(clone.status).toBe(response.status);
+		expect(clone.statusText).toBe(response.statusText);
+		expect(clone.headers.get("proxy-status")).toBe(response.headers.get("proxy-status"));
+
+	});
+
+	it("should answer with no body", async () => {
+
+		expect(createProxyResponse(url, "dns_error", "reason").body).toBeNull();
+
+	});
+
+});
+
+describe("getProxyError()", () => {
+
+	/**
+	 * Creates a response stating the given `Proxy-Status` field value.
+	 */
+	function stating(value: string): Response {
+
+		return new Response(null, { status: 502, headers: { "Proxy-Status": value } });
+
+	}
+
+
+	it("should retrieve the error stated by a gateway", async () => {
+
+		expect(getProxyError(stating("cdn.example; error=dns_timeout"))).toBe("dns_timeout");
+
+	});
+
+	it("should retrieve an error type the client doesn't state as stated", async () => {
+
+		expect(getProxyError(stating("cdn.example; error=proxy_internal_error"))).toBe("proxy_internal_error");
+
+	});
+
+	it("should retrieve the error of the first member stating one", async () => {
+
+		expect(getProxyError(stating("origin.example; received-status=200, cdn.example; error=connection_refused")))
+			.toBe("connection_refused");
+
+	});
+
+	it("should retain a comma carried by quoted details", async () => {
+
+		expect(getProxyError(stating("cdn.example; details=\"a, b\"; error=dns_error"))).toBe("dns_error");
+
+	});
+
+	it("should report no error for a proxy status stating none", async () => {
+
+		expect(getProxyError(stating("cdn.example; received-status=200"))).toBeUndefined();
+
+	});
+
+	it("should report no error for a response stating no proxy status", async () => {
+
+		expect(getProxyError(new Response())).toBeUndefined();
 
 	});
 

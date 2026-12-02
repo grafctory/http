@@ -10,6 +10,22 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [0.7.0](https://github.com/grafctory/http/compare/v0.6.2...HEAD)
 
+### Changed
+
+- **Breaking**: `@grafctory/http/monitor` answers an exchange failing without a response as an RFC 9209 intermediary
+  rather than with a network error: the response states the target URL as its `url`, the reason as its `statusText`,
+  and a `Proxy-Status` field naming the error type, under the status RFC 9209 recommends, such as `502` for a refused
+  connection, `504` for a timeout and `400` for a malformed URL; code testing `status === NetworkError`, directly or on
+  the `Problem` `@grafctory/http/success` raises, no longer matches these failures, so test the status range or read
+  the `Proxy-Status` error type instead
+- **Breaking**: `@grafctory/http/monitor` relays an exchange the caller aborted as an `AbortError` rejection, as the
+  platform `fetch` does, rather than answering it with a network error
+- `@grafctory/http/throttle` retries a response stating a proxy error in its `Proxy-Status` field on the error type
+  rather than on the status, relaying permanent failures, such as DNS names not found and certificate errors, without
+  retrying them; declared before `@grafctory/http/monitor`, it now retries transient transport failures
+- `@grafctory/http/timeout` states the target URL and a `Proxy-Status` field with the `http_response_timeout` error
+  type on the `504` answering an exchange it gave up on
+
 ## [0.6.2](https://github.com/grafctory/http/compare/v0.6.1...v0.6.2) - 2026-11-26
 
 ### Changed

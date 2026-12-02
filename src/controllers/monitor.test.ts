@@ -15,7 +15,8 @@
  */
 
 import { describe, expect, it, type Mock, vi } from "vitest";
-import { type Fetch, InternalServerError, NetworkError } from "../index.js";
+import { getProxyError } from "../index.core.js";
+import { BadGateway, BadRequest, type Fetch, GatewayTimeout, InternalServerError } from "../index.js";
 import { monitor } from "./monitor.js";
 
 
@@ -73,12 +74,13 @@ describe("monitor()", () => {
 
 		});
 
-		it("should answer a malformed target with a network error", async () => {
+		it("should answer a malformed target with a request error", async () => {
 
 			const response = await monitor(recording())(serving())("not a URL");
 
-			expect(response.type).toBe("error");
-			expect(response.status).toBe(NetworkError);
+			expect(response.status).toBe(BadRequest);
+			expect(getProxyError(response)).toBe("http_request_error");
+			expect(response.url).toBe("not a URL");
 
 		});
 
@@ -277,12 +279,103 @@ describe("monitor()", () => {
 
 		});
 
-		it("should answer a failed exchange with a network error", async () => {
+		it.each([
+			[ "ENOTFOUND", "dns_error", BadGateway ],
+			[ "EAI_AGAIN", "dns_timeout", GatewayTimeout ],
+			[ "ECONNREFUSED", "connection_refused", BadGateway ],
+			[ "UND_ERR_CONNECT_TIMEOUT", "connection_timeout", GatewayTimeout ],
+			[ "ETIMEDOUT", "connection_timeout", GatewayTimeout ],
+			[ "ECONNRESET", "connection_terminated", BadGateway ],
+			[ "UND_ERR_SOCKET", "connection_terminated", BadGateway ],
+			[ "EPIPE", "connection_terminated", BadGateway ],
+			[ "CERT_HAS_EXPIRED", "tls_certificate_error", BadGateway ],
+			[ "DEPTH_ZERO_SELF_SIGNED_CERT", "tls_certificate_error", BadGateway ],
+			[ "SELF_SIGNED_CERT_IN_CHAIN", "tls_certificate_error", BadGateway ],
+			[ "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "tls_certificate_error", BadGateway ],
+			[ "ERR_TLS_CERT_ALTNAME_INVALID", "tls_certificate_error", BadGateway ],
+			[ "ERR_SSL_WRONG_VERSION_NUMBER", "tls_protocol_error", BadGateway ],
+			[ "ERR_TLS_HANDSHAKE_TIMEOUT", "tls_protocol_error", BadGateway ],
+			[ "EUNKNOWN", "destination_unavailable", BadGateway ]
+		])("should answer a failure caused by <%s> with <%s>", async (code, error, status) => {
+
+			const cause = Object.assign(new Error(), { code });
+			const response = await monitor(recording())(failing(new TypeError("fetch failed", { cause })))(url);
+
+			expect(response.status).toBe(status);
+			expect(getProxyError(response)).toBe(error);
+
+		});
+
+		it.each([
+			[ "a timed out exchange", new DOMException("timed out", "TimeoutError"), "connection_timeout", GatewayTimeout ],
+			[ "a failure stating no cause", new TypeError("Failed to fetch"), "destination_unavailable", BadGateway ],
+			[ "a failure whose cause states no code", new TypeError("fetch failed", { cause: new Error("refused") }), "destination_unavailable", BadGateway ]
+		])("should answer %s with <%s>", async (_, failure, error, status) => {
+
+			const response = await monitor(recording())(failing(failure))(url);
+
+			expect(response.status).toBe(status);
+			expect(getProxyError(response)).toBe(error);
+
+		});
+
+		it("should state the reason of a failure as the reason phrase and in the proxy status", async () => {
+
+			const cause = Object.assign(new Error(), { code: "ECONNREFUSED" });
+			const response = await monitor(recording())(failing(new TypeError("fetch failed", { cause })))(url);
+
+			expect(response.statusText).toBe("fetch failed (ECONNREFUSED)");
+			expect(response.headers.get("proxy-status"))
+				.toBe("grafctory; error=connection_refused; details=\"fetch failed (ECONNREFUSED)\"");
+
+		});
+
+		it("should state the target of a failed exchange as the URL", async () => {
 
 			const response = await monitor(recording())(failing(new TypeError("network error")))(url);
 
-			expect(response.type).toBe("error");
-			expect(response.status).toBe(NetworkError);
+			expect(response.url).toBe(url);
+
+		});
+
+	});
+
+	describe("aborted exchanges", () => {
+
+		/**
+		 * Creates a mock fetch aborting every exchange.
+		 */
+		function aborting(): Mock<Fetch> {
+
+			return vi.fn<Fetch>().mockRejectedValue(new DOMException("aborted", "AbortError"));
+
+		}
+
+
+		it("should relay an abort as a rejection", async () => {
+
+			await expect(monitor(recording())(aborting())(url)).rejects.toHaveProperty("name", "AbortError");
+
+		});
+
+		it("should report an abort as information rather than as a warning", async () => {
+
+			const logger = recording();
+
+			await monitor(logger)(aborting())(url).catch(() => undefined);
+
+			expect(logger.info).toHaveBeenLastCalledWith(`GET ${url} >> aborted`);
+			expect(logger.warn).not.toHaveBeenCalled();
+
+		});
+
+		it("should state the client is idle after an exchange is aborted", async () => {
+
+			const logger = recording();
+
+			await monitor(logger)(aborting())(url).catch(() => undefined);
+
+			expect(logger.busy.mock.calls).toEqual([ [ true ], [ false ] ]);
 
 		});
 
@@ -397,8 +490,7 @@ describe("monitor()", () => {
 
 			const response = await monitor({})(serving())("not a URL");
 
-			expect(response.type).toBe("error");
-			expect(response.status).toBe(NetworkError);
+			expect(response.status).toBe(BadRequest);
 
 		});
 
@@ -408,8 +500,15 @@ describe("monitor()", () => {
 
 			const response = await monitor({})(failing)(url);
 
-			expect(response.type).toBe("error");
-			expect(response.status).toBe(NetworkError);
+			expect(response.status).toBe(BadGateway);
+
+		});
+
+		it("should relay an abort to a logger stating no members", async () => {
+
+			const aborting = vi.fn<Fetch>().mockRejectedValue(new DOMException("aborted", "AbortError"));
+
+			await expect(monitor({})(aborting)(url)).rejects.toHaveProperty("name", "AbortError");
 
 		});
 

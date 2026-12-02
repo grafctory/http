@@ -41,9 +41,24 @@
  */
 
 import { createThrottle } from "@grafctory/core/async";
-import { parseInstant, parseDuration } from "../index.core.js";
+import { getProxyError, parseInstant, parseDuration } from "../index.core.js";
 import { type Fetch, InternalServerError, type Middleware, RequestTimeout, TooManyRequests } from "../index.js";
 import type { Problem } from "./success.js";
+
+
+/**
+ * The proxy error types naming a failure the path to the origin server may recover from.
+ *
+ * @see {@link https://www.rfc-editor.org/rfc/rfc9209#section-2.3 RFC 9209 § 2.3 - Proxy Error Types}
+ */
+const TransientErrors: ReadonlyArray<string> = [
+	"connection_refused",
+	"connection_terminated",
+	"connection_timeout",
+	"dns_timeout",
+	"destination_unavailable",
+	"http_response_timeout"
+];
 
 
 /**
@@ -63,10 +78,20 @@ import type { Problem } from "./success.js";
  * to `attempts` times; every other unsuccessful exchange, and the last attempt of an exhausted one, is relayed to the
  * caller as it stands, so that status handling stays with the consumer.
  *
+ * A response stating a proxy error in its `Proxy-Status` field, as answered by a gateway along the path or by
+ * {@link monitor!monitor monitor} for a failed exchange, is retried on the error type rather than on the status: only
+ * failures the path may recover from, such as refused or reset connections, timeouts and unavailable destinations,
+ * are retried, while permanent ones, such as DNS names not found and certificate failures, are relayed as they stand.
+ *
+ * > [!TIP]
+ * > Declare this middleware before {@link monitor!monitor monitor}, so that exchanges failing in the transport reach it
+ * > as synthetic responses and the transient ones are retried: declared after it, they reach it as rejections, which
+ * > are relayed without being retried.
+ *
  * > [!IMPORTANT]
- * > Retries are driven by the response status, so this middleware is to be declared after any middleware converting
- * > responses into rejections, as {@link success!success success} does: a failure already reported as a
- * > {@link Problem} is no longer a response and is relayed to the caller without being retried.
+ * > Retries are driven by responses, so this middleware is to be declared after any middleware converting responses
+ * > into rejections, as {@link success!success success} does: a failure already reported as a {@link Problem} is no
+ * > longer a response and is relayed to the caller without being retried.
  * >
  * > ```typescript
  * > const client = createFetch(success(), throttle({ minimum: 100, attempts: 3 }));
@@ -88,6 +113,7 @@ import type { Problem } from "./success.js";
  * @see {@link https://www.rfc-editor.org/rfc/rfc9110#section-10.2.3 RFC 9110 § 10.2.3 - Retry-After}
  * @see {@link https://www.rfc-editor.org/rfc/rfc9110#section-15.5 RFC 9110 § 15.5 - Client Error 4xx}
  * @see {@link https://www.rfc-editor.org/rfc/rfc9110#section-15.6 RFC 9110 § 15.6 - Server Error 5xx}
+ * @see {@link https://www.rfc-editor.org/rfc/rfc9209 RFC 9209 - The Proxy-Status HTTP Response Header Field}
  */
 export function throttle({ attempts = 1, ...options }: Parameters<typeof createThrottle>[0] & {
 
@@ -143,9 +169,13 @@ export function throttle({ attempts = 1, ...options }: Parameters<typeof createT
 		}
 
 
-		function transient({ status }: Response): boolean { // that is, a failure the server may recover from
+		function transient(response: Response): boolean { // that is, a failure the server or the path may recover from
 
-			return status === RequestTimeout || status === TooManyRequests || status >= InternalServerError;
+			const { status } = response;
+			const error = getProxyError(response);
+
+			return error !== undefined ? TransientErrors.includes(error)
+				: status === RequestTimeout || status === TooManyRequests || status >= InternalServerError;
 
 		}
 

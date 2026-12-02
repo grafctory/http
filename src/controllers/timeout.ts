@@ -34,7 +34,8 @@
  * @see {@link https://www.rfc-editor.org/rfc/rfc9110#section-15.6.5 RFC 9110 § 15.6.5 - 504 Gateway Timeout}
  */
 
-import { type Fetch, GatewayTimeout, type Middleware } from "../index.js";
+import { createProxyResponse } from "../index.core.js";
+import type { Fetch, Middleware } from "../index.js";
 
 
 /**
@@ -57,6 +58,10 @@ const ResponseTimeoutLimit = 2**31-1;
  * `limit` milliseconds, reporting a `504 Gateway Timeout` in its place, so that a server that never replies is handled
  * as any other unsuccessful exchange and status handling stays with the consumer.
  *
+ * The `504` answers as an intermediary would on the origin's behalf: it states the target URL as its `url` and a
+ * `Proxy-Status` field naming the client with the `http_response_timeout` error type, telling a bound given up on
+ * apart from a `504` genuinely answered by a gateway.
+ *
  * The bound covers the wait for the response only: it is lifted as soon as the response is reported, leaving the body
  * free to be streamed for as long as it takes, so that a large resource is not truncated while a slow server is given
  * up on.
@@ -76,8 +81,8 @@ const ResponseTimeoutLimit = 2**31-1;
  * its referrer and referrer policy are preserved.
  *
  * > [!NOTE]
- * > `504` is one of the transient statuses {@link throttle!throttle throttle} retries: declaring this middleware
- * > after it bounds each attempt on its own, while declaring it before bounds the retry sequence as a whole.
+ * > {@link throttle!throttle throttle} retries the `504` as a transient failure: declaring this middleware after it
+ * > bounds each attempt on its own, while declaring it before bounds the retry sequence as a whole.
  *
  * @param limit The maximum number of milliseconds to wait for a response
  *
@@ -89,6 +94,7 @@ const ResponseTimeoutLimit = 2**31-1;
  *
  * @see {@link https://developer.mozilla.org/docs/Web/API/AbortSignal `AbortSignal`}
  * @see {@link https://www.rfc-editor.org/rfc/rfc9110#section-15.6.5 RFC 9110 § 15.6.5 - 504 Gateway Timeout}
+ * @see {@link https://www.rfc-editor.org/rfc/rfc9209 RFC 9209 - The Proxy-Status HTTP Response Header Field}
  */
 export function timeout(limit: number): Middleware {
 
@@ -109,7 +115,11 @@ export function timeout(limit: number): Middleware {
 
 		const expiry = new Promise<Response>(resolve => controller.signal.addEventListener("abort", () => {
 
-			resolve(new Response(null, { status: GatewayTimeout, statusText: "Gateway Timeout" }));
+			// the target is stated as submitted, as parsing it would reject the relative URLs browsers resolve
+
+			const target = input instanceof Request ? input.url : input.toString();
+
+			resolve(createProxyResponse(target, "http_response_timeout", "Gateway Timeout"));
 
 		}));
 

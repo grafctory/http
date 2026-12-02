@@ -825,4 +825,16 @@ export function createFetch(...middlewares: readonly Middleware[]): Fetch {
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-export * from "./index.core.js"
+export {
+	getMethod,
+	getTarget,
+	getMedia,
+	getHeaders,
+	parseInteger,
+	parseInstant,
+	parseDuration,
+	parseQuoted,
+	parseList,
+	parseParameter,
+	parseItem
+} from "./index.core.js";
