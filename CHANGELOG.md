@@ -8,28 +8,30 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 > [!NOTE]
 > Published as `@grafctory/http` from version 0.6.1; earlier versions were published as `@metreeca/http`.
 
-## [0.7.0](https://github.com/grafctory/http/compare/v0.6.2...HEAD)
+## [Unreleased](https://github.com/grafctory/http/compare/v0.7.0...HEAD)
+
+## [0.7.0](https://github.com/grafctory/http/compare/v0.6.2...v0.7.0) - 2026-12-02
 
 ### Added
 
-- `isRejection()` in `@grafctory/http/success` recognises the problems `success()` raises for unsuccessful responses,
-  so a consumer may drop the requests the origin turned down while propagating every other failure
+- `isRejection()` in `@grafctory/http/success` recognises the problems `success()` raises for unsuccessful responses.
+  A consumer can drop the requests the origin turned down and still propagate every other failure.
 
 ### Changed
 
-- **Breaking**: `@grafctory/http/monitor` answers an exchange failing without a response as an RFC 9209 intermediary
-  rather than with a network error: the response states the target URL as its `url`, the reason as its `statusText`,
-  and a `Proxy-Status` field naming the error type, under the status RFC 9209 recommends, such as `502` for a refused
-  connection, `504` for a timeout and `400` for a malformed URL; code testing `status === NetworkError`, directly or on
-  the `Problem` `@grafctory/http/success` raises, no longer matches these failures, so test the status range or read
-  the `Proxy-Status` error type instead
-- **Breaking**: `@grafctory/http/monitor` relays an exchange the caller aborted as an `AbortError` rejection, as the
-  platform `fetch` does, rather than answering it with a network error
-- `@grafctory/http/throttle` retries a response stating a proxy error in its `Proxy-Status` field on the error type
-  rather than on the status, relaying permanent failures, such as DNS names not found and certificate errors, without
-  retrying them; declared before `@grafctory/http/monitor`, it now retries transient transport failures
-- `@grafctory/http/timeout` states the target URL and a `Proxy-Status` field with the `http_response_timeout` error
-  type on the `504` answering an exchange it gave up on
+- **Breaking**: `@grafctory/http/monitor` answers an exchange that fails without a response as an RFC 9209
+  intermediary would, rather than with a network error. The response states the target URL as its `url` and the
+  reason as its `statusText`. Its `Proxy-Status` field names the error type. Its status is the one RFC 9209 recommends
+  for that type, such as `502` for a refused connection, `504` for a timeout and `400` for a malformed URL. An exchange
+  the caller aborted is relayed as an `AbortError` rejection, as the platform `fetch` does. To migrate, replace checks
+  for `status === NetworkError` with checks on the status range or on the `Proxy-Status` error type. This applies to
+  the responses themselves and to the `Problem` that `@grafctory/http/success` raises for them. Handle aborted
+  exchanges in a `catch` on the call, since they no longer arrive as a response whose `ok` is `false`.
+- `@grafctory/http/throttle` decides whether to retry a response stating a `Proxy-Status` error by its error type
+  rather than its status. It relays permanent failures, such as unknown DNS names and certificate errors, without
+  retrying them. Declared before `@grafctory/http/monitor`, it retries transient transport failures.
+- `@grafctory/http/timeout` answers an exchange it gave up on with a `504` response stating the target URL. The
+  response carries a `Proxy-Status` field with the `http_response_timeout` error type.
 
 ## [0.6.2](https://github.com/grafctory/http/compare/v0.6.1...v0.6.2) - 2026-11-26
 
