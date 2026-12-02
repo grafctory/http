@@ -8,7 +8,7 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 > [!NOTE]
 > Published as `@grafctory/http` from version 0.6.1; earlier versions were published as `@metreeca/http`.
 
-## [Unreleased](https://github.com/grafctory/http/compare/v0.6.2...HEAD)
+## [0.7.0](https://github.com/grafctory/http/compare/v0.6.2...HEAD)
 
 ## [0.6.2](https://github.com/grafctory/http/compare/v0.6.1...v0.6.2) - 2026-11-26
 
