@@ -24,8 +24,7 @@
  * problem, or normalised into one, so that a handler branches on problem details without first telling apart what it
  * was handed.
  *
- * The problems raised for unsuccessful responses remain recognisable as such, so a consumer may drop the requests the
- * origin turned down while propagating every other failure.
+ * Problems raised for unsuccessful responses stay recognisable, so a consumer may drop the requests the origin refused.
  *
  * **Usage**
  *
@@ -168,19 +167,16 @@ export function isProblem(value: unknown): value is Problem {
 /**
  * Checks if a value is a {@link Problem} raised by {@link success} for an unsuccessful response.
  *
- * Tells a request the origin turned down apart from every other failure, so a consumer may drop such requests while
- * propagating the rest:
+ * Lets a consumer drop the requests the origin turned down while propagating every other failure:
  *
  * ```typescript
  * send(request).then(response => [response], error => isRejection(error) ? [] : Promise.reject(error))
  * ```
  *
- * The problems {@link success} raises for transport failures are not rejections. Nor are the problems raised by any
- * other layer.
+ * Neither the problems {@link success} raises for transport failures nor those raised by other layers are rejections.
  *
- * A rejection stays recognisable wherever it is relayed. A middleware failing its own exchange with the rejection of a
- * sub-request thus raises a rejection of the outer exchange. A spread copy such as `{ ...problem }` is no longer
- * recognised as a rejection, so the middleware may relay one to avoid this.
+ * A rejection stays recognisable wherever it is relayed, including by a middleware failing its own exchange with the
+ * rejection of a sub-request. A spread copy such as `{ ...problem }` is not recognised, so relaying one avoids this.
  *
  * @param value The value to check
  *
