@@ -32,7 +32,7 @@
  * @see {@link https://www.rfc-editor.org/rfc/rfc9110#section-5 RFC 9110 § 5 - Fields}
  */
 
-import { Nullable } from "@grafctory/core";
+import { isError, isString, Nullable } from "@grafctory/core";
 import { immutable } from "@grafctory/core/values";
 
 
@@ -245,6 +245,13 @@ const ProxyStatuses = immutable<{ readonly [error in ProxyError]: number }>({
 	http_response_timeout: 504
 
 });
+
+/**
+ * The statuses a response is constructed without a body for.
+ *
+ * @see {@link https://fetch.spec.whatwg.org/#null-body-status Fetch - Null Body Status}
+ */
+const NullBodyStatuses: ReadonlyArray<number> = [204, 205, 304];
 
 /**
  * The longest reason phrase a synthetic response states, in characters.
@@ -712,17 +719,16 @@ export function parseItem(value: Nullable<string>): readonly [value: string, par
  * other unsuccessful response:
  *
  * - `status` is the one RFC 9209 recommends for `error`
- * - `statusText` states `details`, reduced to the characters a reason phrase admits and clipped, so that a consumer
- *   reading the reason phrase alone still learns why the exchange failed
  * - `Proxy-Status` states the client identifier, `error`, and `details` reduced to the characters a structured field
  *   string admits
- * - `url` states `target`, on clones too, as a response takes no URL when it is constructed
+ * - `statusText`, `url` and the body are stated as {@link createProblemResponse} states them, the problem described
+ *   by the response status and by `details`
  *
  * @param target The URL of the exchange being answered
  * @param error The proxy error type naming why the exchange is answered in place of the origin server
  * @param details A description of the failure, for instance the reason a transport stated
  *
- * @returns A bodiless response stating `error` and `details` under the status RFC 9209 recommends for `error`
+ * @returns A response stating `error` and `details` under the status RFC 9209 recommends for `error`
  *
  * @see {@link https://www.rfc-editor.org/rfc/rfc9209 RFC 9209 - The Proxy-Status HTTP Response Header Field}
  */
@@ -730,12 +736,53 @@ export function createProxyResponse(target: string, error: ProxyError, details: 
 
 	const escaped = details.replace(StringPattern, "").replace(EscapedPattern, "\\$&");
 
-	const response = new Response(null, {
+	return createProblemResponse(target, { status: ProxyStatuses[error], detail: details }, {
+		"Proxy-Status": `${ProxyIdentifier}; error=${error}; details="${escaped}"`
+	});
 
-		status: ProxyStatuses[error],
-		statusText: details.replace(ReasonPattern, "").slice(0, ReasonLimit),
+}
 
-		headers: { "Proxy-Status": `${ProxyIdentifier}; error=${error}; details="${escaped}"` }
+/**
+ * Creates a synthetic response describing a problem.
+ *
+ * Answers an exchange with a response restating `problem`, so that a failure handled as a value travels on as any
+ * other unsuccessful response:
+ *
+ * - `status` is the one `problem` states
+ * - `statusText` states the `detail` of `problem`, reduced to the characters a reason phrase admits and clipped, so
+ *   that a consumer reading the reason phrase alone still learns why the exchange failed
+ * - the body states `problem` as `application/problem+json`, its `instance` naming `target` unless `problem` names
+ *   one of its own; a status a response carries no body under, such as `304`, is answered with none
+ * - `url` states `target`, on clones too, as a response takes no URL when it is constructed
+ *
+ * @param target The URL of the exchange being answered
+ * @param problem The problem to be described, stating an HTTP status in the `200` to `599` range
+ * @param headers The header fields to be stated alongside `Content-Type`
+ *
+ * @returns A response describing `problem` under the status it states
+ *
+ * @throws {@link !RangeError RangeError} If `problem` states a status outside the `200` to `599` range
+ *
+ * @see {@link https://www.rfc-editor.org/rfc/rfc9457 RFC 9457 - Problem Details for HTTP APIs}
+ */
+export function createProblemResponse(target: string, problem: {
+
+	readonly status: number
+	readonly detail?: string
+
+	readonly [member: string]: unknown
+
+}, headers: { readonly [name: string]: string } = {}): Response {
+
+	const { status, detail = "" } = problem;
+
+	const response = new Response(NullBodyStatuses.includes(status) ? null
+		: JSON.stringify({ ...problem, instance: problem.instance ?? target }), {
+
+		status,
+		statusText: detail.replace(ReasonPattern, "").slice(0, ReasonLimit),
+
+		headers: { ...headers, "Content-Type": "application/problem+json" }
 
 	});
 
@@ -745,9 +792,45 @@ export function createProxyResponse(target: string, error: ProxyError, details: 
 	return Object.defineProperties(response, {
 
 		url: { value: target },
-		clone: { value: (): Response => createProxyResponse(target, error, details) }
+		clone: { value: (): Response => createProblemResponse(target, problem, headers) }
 
 	});
+
+}
+
+/**
+ * Describes why an exchange failed.
+ *
+ * Extends the message of the error with the `code` or else the message of its `cause`, as a client may state the
+ * actual reason only there, behind a generic message such as `fetch failed` that names no resource and no reason.
+ *
+ * @param error The error the exchange failed with
+ *
+ * @returns A description of `error`, followed by the reason stated by its cause in parentheses, if any
+ */
+export function getFailure(error: unknown): string {
+
+	const message = isError(error) ? error.message : String(error);
+	const cause = isError(error) ? error.cause : undefined;
+
+	const reason = isError(cause) ? getFailureCode(error) ?? cause.message : "";
+
+	return reason ? `${message} (${reason})` : message;
+
+}
+
+/**
+ * Retrieves the code the cause of a failure states.
+ *
+ * @param error The error the exchange failed with
+ *
+ * @returns The `code` stated by the cause of `error`; `undefined` if `error` states no cause or its cause no code
+ */
+export function getFailureCode(error: unknown): undefined | string {
+
+	const cause = isError(error) ? error.cause : undefined;
+
+	return isError(cause) && "code" in cause && isString(cause.code) ? cause.code : undefined;
 
 }
 

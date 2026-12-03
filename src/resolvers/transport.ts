@@ -44,7 +44,7 @@ import type { createFetch, Fetch, Middleware } from "../index.js";
  * or a test double, in place of the standard function {@link createFetch} would otherwise delegate to:
  *
  * ```typescript
- * const client = createFetch(basic("user", "secret"), success(), transport(custom));
+ * const client = createFetch(basic("user", "secret"), reject(), transport(custom));
  * ```
  *
  * Ignores the {@link Fetch} implementation it wraps, delegating every exchange to `fetch` instead: middlewares

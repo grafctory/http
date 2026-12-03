@@ -42,6 +42,10 @@
       "@grafctory/source": "./src/controllers/headers.ts",
       "default": "./dist/controllers/headers.js"
     },
+    "./xsrf": {
+      "@grafctory/source": "./src/controllers/xsrf.ts",
+      "default": "./dist/controllers/xsrf.js"
+    },
     "./throttle": {
       "@grafctory/source": "./src/controllers/throttle.ts",
       "default": "./dist/controllers/throttle.js"
@@ -49,18 +53,6 @@
     "./timeout": {
       "@grafctory/source": "./src/controllers/timeout.ts",
       "default": "./dist/controllers/timeout.js"
-    },
-    "./success": {
-      "@grafctory/source": "./src/controllers/success.ts",
-      "default": "./dist/controllers/success.js"
-    },
-    "./monitor": {
-      "@grafctory/source": "./src/controllers/monitor.ts",
-      "default": "./dist/controllers/monitor.js"
-    },
-    "./xsrf": {
-      "@grafctory/source": "./src/controllers/xsrf.ts",
-      "default": "./dist/controllers/xsrf.js"
     },
     "./cache": {
       "@grafctory/source": "./src/resolvers/cache/index.ts",
@@ -77,6 +69,18 @@
     "./mock": {
       "@grafctory/source": "./src/resolvers/mock.ts",
       "default": "./dist/resolvers/mock.js"
+    },
+    "./monitor": {
+      "@grafctory/source": "./src/settlers/monitor.ts",
+      "default": "./dist/settlers/monitor.js"
+    },
+    "./reject": {
+      "@grafctory/source": "./src/settlers/reject.ts",
+      "default": "./dist/settlers/reject.js"
+    },
+    "./resolve": {
+      "@grafctory/source": "./src/settlers/resolve.ts",
+      "default": "./dist/settlers/resolve.js"
     }
   },
   "files": [

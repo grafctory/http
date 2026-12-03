@@ -38,14 +38,14 @@ supplying the assembler and each subpath module a middleware:
 import { createFetch } from "@grafctory/http";
 import { bearer } from "@grafctory/http/bearer";
 import { headers } from "@grafctory/http/headers";
-import { success } from "@grafctory/http/success";
+import { reject } from "@grafctory/http/reject";
 import { timeout } from "@grafctory/http/timeout";
 
 const client = createFetch(                // shared across the application
 	bearer(() => session.token),             // Authorization header, resolved per request
 	headers({ Accept: "application/json" }), // stated on every request
 	timeout(5000),                           // gives up on a server that never replies
-	success()                                // rejects unless response.ok
+	reject()                                 // rejects unless response.ok
 );
 
 const response = await client("https://api.example.com/data");
@@ -69,16 +69,18 @@ a further chain.
 > | [@grafctory/http/bearer]    | `Bearer` authentication            |
 > | **Exchange Control**       |                                    |
 > | [@grafctory/http/headers]   | Default header fields              |
+> | [@grafctory/http/xsrf]      | XSRF protection                    |
 > | [@grafctory/http/throttle]  | Adaptive pacing and retries        |
 > | [@grafctory/http/timeout]   | Bounded response wait              |
-> | [@grafctory/http/success]   | Uniform failure reporting          |
-> | [@grafctory/http/monitor]   | Exchange reporting                 |
-> | [@grafctory/http/xsrf]      | XSRF protection                    |
 > | **Exchange Resolution**    |                                    |
 > | [@grafctory/http/cache]     | HTTP response caching              |
 > | [@grafctory/http/protocol]  | Custom protocol handlers           |
 > | [@grafctory/http/transport] | Custom fetch transport             |
 > | [@grafctory/http/mock]      | Mock fetch transport               |
+> | **Exchange Settlement**    |                                    |
+> | [@grafctory/http/monitor]   | Exchange reporting                 |
+> | [@grafctory/http/reject]    | Failures as rejections             |
+> | [@grafctory/http/resolve]   | Failures as responses              |
 
 [@grafctory/http]: https://grafctory.github.io/http/modules/index.html
 
@@ -88,15 +90,11 @@ a further chain.
 
 [@grafctory/http/headers]: https://grafctory.github.io/http/modules/headers.html
 
+[@grafctory/http/xsrf]: https://grafctory.github.io/http/modules/xsrf.html
+
 [@grafctory/http/throttle]: https://grafctory.github.io/http/modules/throttle.html
 
 [@grafctory/http/timeout]: https://grafctory.github.io/http/modules/timeout.html
-
-[@grafctory/http/success]: https://grafctory.github.io/http/modules/success.html
-
-[@grafctory/http/monitor]: https://grafctory.github.io/http/modules/monitor.html
-
-[@grafctory/http/xsrf]: https://grafctory.github.io/http/modules/xsrf.html
 
 [@grafctory/http/cache]: https://grafctory.github.io/http/modules/cache.html
 
@@ -105,6 +103,12 @@ a further chain.
 [@grafctory/http/transport]: https://grafctory.github.io/http/modules/transport.html
 
 [@grafctory/http/mock]: https://grafctory.github.io/http/modules/mock.html
+
+[@grafctory/http/monitor]: https://grafctory.github.io/http/modules/monitor.html
+
+[@grafctory/http/reject]: https://grafctory.github.io/http/modules/reject.html
+
+[@grafctory/http/resolve]: https://grafctory.github.io/http/modules/resolve.html
 
 # Support
 

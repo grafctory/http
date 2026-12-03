@@ -15,9 +15,9 @@
  */
 
 import { describe, expect, it, type Mock, vi } from "vitest";
-import { getProxyError } from "../index.core.js";
-import { BadGateway, BadRequest, type Fetch, GatewayTimeout, InternalServerError } from "../index.js";
+import { BadGateway, type Fetch, InternalServerError } from "../index.js";
 import { monitor } from "./monitor.js";
+import { resolve } from "./resolve.js";
 
 
 const url = "https://api.example.com/data";
@@ -64,35 +64,24 @@ describe("monitor()", () => {
 
 	describe("malformed targets", () => {
 
-		it("should report a malformed target as a warning", async () => {
+		it("should report a malformed target as it stands", async () => {
 
 			const logger = recording();
 
 			await monitor(logger)(serving())("not a URL");
 
-			expect(logger.warn).toHaveBeenCalledWith("GET not a URL >> malformed resource URL");
+			expect(logger.info).toHaveBeenCalledWith("GET not a URL");
 
 		});
 
-		it("should answer a malformed target with a request error", async () => {
+		it("should relay an exchange stating a malformed target", async () => {
 
-			const response = await monitor(recording())(serving())("not a URL");
+			const response = new Response();
+			const mock = serving(response);
 
-			expect(response.status).toBe(BadRequest);
-			expect(getProxyError(response)).toBe("http_request_error");
-			expect(response.url).toBe("not a URL");
+			await expect(monitor(recording())(mock)("not a URL")).resolves.toBe(response);
 
-		});
-
-		it("should not relay an exchange stating a malformed target", async () => {
-
-			const mock = serving();
-			const logger = recording();
-
-			await monitor(logger)(mock)("not a URL");
-
-			expect(mock).not.toHaveBeenCalled();
-			expect(logger.info).not.toHaveBeenCalled();
+			expect(mock).toHaveBeenCalledWith("not a URL", undefined);
 
 		});
 
@@ -192,6 +181,22 @@ describe("monitor()", () => {
 
 		});
 
+		it("should report the proxy error an unsuccessful response states", async () => {
+
+			const logger = recording();
+
+			const mock = serving(new Response(null, {
+				status: BadGateway,
+				statusText: "fetch failed (ECONNREFUSED)",
+				headers: { "Proxy-Status": "grafctory; error=connection_refused" }
+			}));
+
+			await monitor(logger)(mock)(url);
+
+			expect(logger.warn).toHaveBeenCalledWith(`GET ${url} >> 502 fetch failed (ECONNREFUSED) [connection_refused]`);
+
+		});
+
 		it("should report a response served from a cache", async () => {
 
 			const logger = recording();
@@ -241,7 +246,7 @@ describe("monitor()", () => {
 
 			const logger = recording();
 
-			await monitor(logger)(failing(new TypeError("network error")))(url);
+			await monitor(logger)(failing(new TypeError("network error")))(url).catch(() => undefined);
 
 			expect(logger.warn).toHaveBeenCalledWith(`GET ${url} >> network error`);
 
@@ -251,7 +256,7 @@ describe("monitor()", () => {
 
 			const logger = recording();
 
-			await monitor(logger)(failing(new TypeError("network error")))(url);
+			await monitor(logger)(failing(new TypeError("network error")))(url).catch(() => undefined);
 
 			expect(logger.warn).toHaveBeenCalledTimes(1);
 
@@ -262,7 +267,7 @@ describe("monitor()", () => {
 			const logger = recording();
 			const cause = Object.assign(new Error(), { code: "ETIMEDOUT" });
 
-			await monitor(logger)(failing(new TypeError("fetch failed", { cause })))(url);
+			await monitor(logger)(failing(new TypeError("fetch failed", { cause })))(url).catch(() => undefined);
 
 			expect(logger.warn).toHaveBeenCalledWith(`GET ${url} >> fetch failed (ETIMEDOUT)`);
 
@@ -273,68 +278,41 @@ describe("monitor()", () => {
 			const logger = recording();
 			const cause = new Error("connection refused");
 
-			await monitor(logger)(failing(new TypeError("fetch failed", { cause })))(url);
+			await monitor(logger)(failing(new TypeError("fetch failed", { cause })))(url).catch(() => undefined);
 
 			expect(logger.warn).toHaveBeenCalledWith(`GET ${url} >> fetch failed (connection refused)`);
 
 		});
 
-		it.each([
-			[ "ENOTFOUND", "dns_error", BadGateway ],
-			[ "EAI_AGAIN", "dns_timeout", GatewayTimeout ],
-			[ "ECONNREFUSED", "connection_refused", BadGateway ],
-			[ "UND_ERR_CONNECT_TIMEOUT", "connection_timeout", GatewayTimeout ],
-			[ "ETIMEDOUT", "connection_timeout", GatewayTimeout ],
-			[ "ECONNRESET", "connection_terminated", BadGateway ],
-			[ "UND_ERR_SOCKET", "connection_terminated", BadGateway ],
-			[ "EPIPE", "connection_terminated", BadGateway ],
-			[ "CERT_HAS_EXPIRED", "tls_certificate_error", BadGateway ],
-			[ "DEPTH_ZERO_SELF_SIGNED_CERT", "tls_certificate_error", BadGateway ],
-			[ "SELF_SIGNED_CERT_IN_CHAIN", "tls_certificate_error", BadGateway ],
-			[ "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "tls_certificate_error", BadGateway ],
-			[ "ERR_TLS_CERT_ALTNAME_INVALID", "tls_certificate_error", BadGateway ],
-			[ "ERR_SSL_WRONG_VERSION_NUMBER", "tls_protocol_error", BadGateway ],
-			[ "ERR_TLS_HANDSHAKE_TIMEOUT", "tls_protocol_error", BadGateway ],
-			[ "EUNKNOWN", "destination_unavailable", BadGateway ]
-		])("should answer a failure caused by <%s> with <%s>", async (code, error, status) => {
+		it("should relay a failure as a rejection", async () => {
 
-			const cause = Object.assign(new Error(), { code });
-			const response = await monitor(recording())(failing(new TypeError("fetch failed", { cause })))(url);
+			const error = new TypeError("network error");
 
-			expect(response.status).toBe(status);
-			expect(getProxyError(response)).toBe(error);
+			await expect(monitor(recording())(failing(error))(url)).rejects.toBe(error);
 
 		});
 
-		it.each([
-			[ "a timed out exchange", new DOMException("timed out", "TimeoutError"), "connection_timeout", GatewayTimeout ],
-			[ "a failure stating no cause", new TypeError("Failed to fetch"), "destination_unavailable", BadGateway ],
-			[ "a failure whose cause states no code", new TypeError("fetch failed", { cause: new Error("refused") }), "destination_unavailable", BadGateway ]
-		])("should answer %s with <%s>", async (_, failure, error, status) => {
+		it("should report a failure thrown outright by the layers below", async () => {
 
-			const response = await monitor(recording())(failing(failure))(url);
+			const logger = recording();
+			const error = new TypeError("network error");
+			const throwing: Fetch = () => { throw error; };
 
-			expect(response.status).toBe(status);
-			expect(getProxyError(response)).toBe(error);
+			await expect(monitor(logger)(throwing)(url)).rejects.toBe(error);
+
+			expect(logger.warn).toHaveBeenCalledWith(`GET ${url} >> network error`);
 
 		});
 
-		it("should state the reason of a failure as the reason phrase and in the proxy status", async () => {
+		it("should report the failure answered by a resolve() declared after it", async () => {
 
+			const logger = recording();
 			const cause = Object.assign(new Error(), { code: "ECONNREFUSED" });
-			const response = await monitor(recording())(failing(new TypeError("fetch failed", { cause })))(url);
 
-			expect(response.statusText).toBe("fetch failed (ECONNREFUSED)");
-			expect(response.headers.get("proxy-status"))
-				.toBe("grafctory; error=connection_refused; details=\"fetch failed (ECONNREFUSED)\"");
+			await monitor(logger)(resolve()(failing(new TypeError("fetch failed", { cause }))))(url);
 
-		});
-
-		it("should state the target of a failed exchange as the URL", async () => {
-
-			const response = await monitor(recording())(failing(new TypeError("network error")))(url);
-
-			expect(response.url).toBe(url);
+			expect(logger.warn)
+				.toHaveBeenCalledWith(`GET ${url} >> 502 fetch failed (ECONNREFUSED) [connection_refused]`);
 
 		});
 
@@ -458,7 +436,7 @@ describe("monitor()", () => {
 			const logger = recording();
 			const failing = vi.fn<Fetch>().mockRejectedValue(new TypeError("network error"));
 
-			await monitor(logger)(failing)(url);
+			await monitor(logger)(failing)(url).catch(() => undefined);
 
 			expect(logger.busy.mock.calls).toEqual([[true], [false]]);
 
@@ -486,21 +464,12 @@ describe("monitor()", () => {
 
 		});
 
-		it("should answer a malformed target to a logger stating no members", async () => {
+		it("should relay a failed exchange to a logger stating no members", async () => {
 
-			const response = await monitor({})(serving())("not a URL");
+			const error = new TypeError("network error");
+			const failing = vi.fn<Fetch>().mockRejectedValue(error);
 
-			expect(response.status).toBe(BadRequest);
-
-		});
-
-		it("should answer a failed exchange to a logger stating no members", async () => {
-
-			const failing = vi.fn<Fetch>().mockRejectedValue(new TypeError("network error"));
-
-			const response = await monitor({})(failing)(url);
-
-			expect(response.status).toBe(BadGateway);
+			await expect(monitor({})(failing)(url)).rejects.toBe(error);
 
 		});
 

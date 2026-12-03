@@ -10,6 +10,36 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased](https://github.com/grafctory/http/compare/v0.7.0...HEAD)
 
+### Added
+
+- `@grafctory/http/resolve` answers every failed exchange with a response rather than a rejection, except a caller
+  abort. A transport failure is answered as an RFC 9209 intermediary would answer it. A `Problem` stating the status
+  of an origin response is restated under that status. Every synthetic response describes the failure in an
+  `application/problem+json` body whose `instance` names the target URL.
+
+### Changed
+
+- **Breaking**: `@grafctory/http/success` is renamed `@grafctory/http/reject`, and `success()` is renamed `reject()`.
+  To migrate, update the import path and the call.
+- **Breaking**: `@grafctory/http/monitor` no longer answers failed exchanges with synthetic responses. It logs them and
+  relays them as they stand, and it passes a malformed URL to the layers below. To migrate, declare `resolve()` after
+  `monitor()`, right above the transport.
+- **Breaking**: `reject()` relays every rejection from the layers below unchanged, rather than turning any `Error`
+  into a `NetworkError` problem. A bug or a caller abort is thus never mistaken for a network failure. To keep
+  transport failures rejected as problems, declare `resolve()` below `reject()`.
+- `reject()` raises an `application/problem+json` body as the problem itself when the body states one, rather than
+  carrying it as `report`.
+- `monitor()` adds the `Proxy-Status` error type of an unsuccessful response to the entry it logs, and logs a failure
+  thrown outright by the layers below.
+- The synthetic responses `@grafctory/http/timeout` answers with describe the timeout in an `application/problem+json`
+  body.
+
+### Removed
+
+- **Breaking**: `isRejection()` is removed, along with the mark `reject()` sealed on the problems it raised. To tell
+  refused requests apart from other failures, use `resolve()` in place of `reject()` and inspect non-ok responses. A
+  non-ok response whose `Proxy-Status` states no error comes from the origin server.
+
 ## [0.7.0](https://github.com/grafctory/http/compare/v0.6.2...v0.7.0) - 2026-12-02
 
 ### Added

@@ -65,12 +65,12 @@
  * ```typescript
  * import { createFetch } from "@grafctory/http";
  * import { basic } from "@grafctory/http/basic";
- * import { success } from "@grafctory/http/success";
+ * import { reject } from "@grafctory/http/reject";
  *
  * const client = createFetch(
  *   basic("user", "secret"),
  *   trace,
- *   success()
+ *   reject()
  * );
  *
  * // rejects unless response.ok

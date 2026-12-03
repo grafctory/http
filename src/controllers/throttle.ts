@@ -24,12 +24,12 @@
  *
  * ```typescript
  * import { createFetch } from "@grafctory/http";
- * import { success } from "@grafctory/http/success";
+ * import { reject } from "@grafctory/http/reject";
  * import { throttle } from "@grafctory/http/throttle";
  * import { timeout } from "@grafctory/http/timeout";
  *
  * const client = createFetch(
- *   success(),                              // declared before throttle: retries see responses, not rejections
+ *   reject(),                               // declared before throttle: retries see responses, not rejections
  *   throttle({ minimum: 100, attempts: 3 }),
  *   timeout(5000)                           // bounds each attempt on its own
  * );
@@ -43,7 +43,7 @@
 import { createThrottle } from "@grafctory/core/async";
 import { getProxyError, parseInstant, parseDuration } from "../index.core.js";
 import { type Fetch, InternalServerError, type Middleware, RequestTimeout, TooManyRequests } from "../index.js";
-import type { Problem } from "./success.js";
+import type { Problem } from "../settlers/reject.js";
 
 
 /**
@@ -79,22 +79,22 @@ const TransientErrors: ReadonlyArray<string> = [
  * caller as it stands, so that status handling stays with the consumer.
  *
  * A response stating a proxy error in its `Proxy-Status` field, as answered by a gateway along the path or by
- * {@link monitor!monitor monitor} for a failed exchange, is retried on the error type rather than on the status: only
+ * {@link resolve!resolve resolve} for a failed exchange, is retried on the error type rather than on the status: only
  * failures the path may recover from, such as refused or reset connections, timeouts and unavailable destinations,
  * are retried, while permanent ones, such as DNS names not found and certificate failures, are relayed as they stand.
  *
  * > [!TIP]
- * > Declare this middleware before {@link monitor!monitor monitor}, so that exchanges failing in the transport reach it
+ * > Declare this middleware before {@link resolve!resolve resolve}, so that exchanges failing in the transport reach it
  * > as synthetic responses and the transient ones are retried: declared after it, they reach it as rejections, which
  * > are relayed without being retried.
  *
  * > [!IMPORTANT]
  * > Retries are driven by responses, so this middleware is to be declared after any middleware converting responses
- * > into rejections, as {@link success!success success} does: a failure already reported as a {@link Problem} is no
+ * > into rejections, as {@link reject!reject reject} does: a failure already reported as a {@link Problem} is no
  * > longer a response and is relayed to the caller without being retried.
  * >
  * > ```typescript
- * > const client = createFetch(success(), throttle({ minimum: 100, attempts: 3 }));
+ * > const client = createFetch(reject(), throttle({ minimum: 100, attempts: 3 }));
  * > ```
  *
  * > [!WARNING]

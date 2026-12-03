@@ -16,7 +16,7 @@
 
 import { describe, expect, it, type Mock, vi } from "vitest";
 import { type Fetch } from "../index.js";
-import { monitor } from "./monitor.js";
+import { resolve } from "../settlers/resolve.js";
 import { throttle } from "./throttle.js";
 
 
@@ -200,7 +200,7 @@ describe("throttle()", () => {
 
 		});
 
-		it("should retry transient failures answered by a monitor declared after it", async () => {
+		it("should retry transient failures answered by a resolve() declared after it", async () => {
 
 			const response = new Response();
 			const cause = Object.assign(new Error(), { code: "ECONNREFUSED" });
@@ -208,7 +208,7 @@ describe("throttle()", () => {
 				.mockRejectedValueOnce(new TypeError("fetch failed", { cause }))
 				.mockResolvedValue(response);
 
-			await expect(throttle({ attempts: 2 })(monitor({})(mock))(url)).resolves.toBe(response);
+			await expect(throttle({ attempts: 2 })(resolve()(mock))(url)).resolves.toBe(response);
 
 			expect(mock).toHaveBeenCalledTimes(2);
 

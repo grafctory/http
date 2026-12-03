@@ -16,7 +16,10 @@
 
 import { describe, expect, it, vi } from "vitest";
 import {
+	createProblemResponse,
 	createProxyResponse,
+	getFailure,
+	getFailureCode,
 	getHeaders,
 	getProxyError,
 	getMedia,
@@ -773,9 +776,163 @@ describe("createProxyResponse()", () => {
 
 	});
 
-	it("should answer with no body", async () => {
+	it("should describe the failure in a problem body naming the target", async () => {
 
-		expect(createProxyResponse(url, "dns_error", "reason").body).toBeNull();
+		const response = createProxyResponse(url, "dns_error", "reason");
+
+		expect(response.headers.get("content-type")).toBe("application/problem+json");
+		expect(await response.json()).toEqual({ status: 502, detail: "reason", instance: url });
+
+	});
+
+	it("should state the problem body on clones", async () => {
+
+		const response = createProxyResponse(url, "dns_error", "reason");
+
+		expect(await response.clone().json()).toEqual(await response.json());
+
+	});
+
+});
+
+describe("createProblemResponse()", () => {
+
+	it("should answer with the status the problem states", async () => {
+
+		expect(createProblemResponse(url, { status: 404 }).status).toBe(404);
+
+	});
+
+	it("should state the detail of the problem as the reason phrase", async () => {
+
+		expect(createProblemResponse(url, { status: 404, detail: "Not Found" }).statusText).toBe("Not Found");
+
+	});
+
+	it("should drop from the reason phrase the characters it doesn't admit", async () => {
+
+		expect(createProblemResponse(url, { status: 404, detail: "a\nb…c\té" }).statusText).toBe("abc\té");
+
+	});
+
+	it("should clip an overlong reason phrase", async () => {
+
+		const detail = "x".repeat(500);
+		const { statusText } = createProblemResponse(url, { status: 404, detail });
+
+		expect(statusText).toMatch(/^x+$/);
+		expect(statusText.length).toBeLessThan(detail.length);
+
+	});
+
+	it("should state an empty reason phrase for a problem stating no detail", async () => {
+
+		expect(createProblemResponse(url, { status: 404 }).statusText).toBe("");
+
+	});
+
+	it("should state the problem as a problem body naming the target", async () => {
+
+		const response = createProblemResponse(url, { status: 404, detail: "Not Found", report: { field: "id" } });
+
+		expect(response.headers.get("content-type")).toBe("application/problem+json");
+		expect(await response.json()).toEqual({ status: 404, detail: "Not Found", report: { field: "id" }, instance: url });
+
+	});
+
+	it("should keep the instance a problem names", async () => {
+
+		const response = createProblemResponse(url, { status: 404, instance: "/occurrences/1" });
+
+		expect(await response.json()).toEqual({ status: 404, instance: "/occurrences/1" });
+
+	});
+
+	it("should state the given header fields", async () => {
+
+		const response = createProblemResponse(url, { status: 404 }, { "Proxy-Status": "grafctory" });
+
+		expect(response.headers.get("proxy-status")).toBe("grafctory");
+
+	});
+
+	it("should state the target as its URL", async () => {
+
+		expect(createProblemResponse(url, { status: 404 }).url).toBe(url);
+
+	});
+
+	it("should state the target, status, reason phrase, header fields and body on clones", async () => {
+
+		const response = createProblemResponse(url, { status: 404, detail: "Not Found" }, { "Proxy-Status": "grafctory" });
+		const clone = response.clone();
+
+		expect(clone.url).toBe(url);
+		expect(clone.status).toBe(response.status);
+		expect(clone.statusText).toBe(response.statusText);
+		expect(clone.headers.get("proxy-status")).toBe(response.headers.get("proxy-status"));
+		expect(await clone.json()).toEqual(await response.json());
+
+	});
+
+	it("should reject a status outside the range a response admits", async () => {
+
+		expect(() => createProblemResponse(url, { status: 0 })).toThrow(RangeError);
+
+	});
+
+});
+
+describe("getFailure()", () => {
+
+	it("should describe an error by its message", async () => {
+
+		expect(getFailure(new TypeError("network error"))).toBe("network error");
+
+	});
+
+	it("should extend the message with the code of the cause", async () => {
+
+		const cause = Object.assign(new Error("connect"), { code: "ECONNREFUSED" });
+
+		expect(getFailure(new TypeError("fetch failed", { cause }))).toBe("fetch failed (ECONNREFUSED)");
+
+	});
+
+	it("should extend the message with the message of a cause stating no code", async () => {
+
+		const cause = new Error("connection refused");
+
+		expect(getFailure(new TypeError("fetch failed", { cause }))).toBe("fetch failed (connection refused)");
+
+	});
+
+	it("should describe any other value by its rendering", async () => {
+
+		expect(getFailure("refused")).toBe("refused");
+
+	});
+
+});
+
+describe("getFailureCode()", () => {
+
+	it("should retrieve the code the cause of an error states", async () => {
+
+		const cause = Object.assign(new Error(), { code: "ENOTFOUND" });
+
+		expect(getFailureCode(new TypeError("fetch failed", { cause }))).toBe("ENOTFOUND");
+
+	});
+
+	it.each([
+		[ "an error stating no cause", new TypeError("fetch failed") ],
+		[ "a cause stating no code", new TypeError("fetch failed", { cause: new Error("refused") }) ],
+		[ "a cause stating a code that is not a string", new TypeError("fetch failed", { cause: Object.assign(new Error(), { code: 1 }) }) ],
+		[ "a value other than an error", "refused" ]
+	])("should retrieve no code from %s", async (_, error) => {
+
+		expect(getFailureCode(error)).toBeUndefined();
 
 	});
 
