@@ -28,12 +28,12 @@ const url = "https://api.example.com/data";
 describe("isProblem()", () => {
 
 	it.each([
-		[ "type", { type: "about:blank" } ],
-		[ "status", { status: 404 } ],
-		[ "title", { title: "Not Found" } ],
-		[ "detail", { detail: "Resource /api/users/123 does not exist" } ],
-		[ "instance", { instance: "/api/users/123" } ],
-		[ "report", { report: { timestamp: "2025-12-02T10:30:00Z" } } ]
+		["type", { type: "about:blank" }],
+		["status", { status: 404 }],
+		["title", { title: "Not Found" }],
+		["detail", { detail: "Resource /api/users/123 does not exist" }],
+		["instance", { instance: "/api/users/123" }],
+		["report", { report: { timestamp: "2025-12-02T10:30:00Z" } }]
 	])("should accept an object carrying %s alone", async (_, value) => {
 
 		expect(isProblem(value)).toBeTruthy();
@@ -48,13 +48,13 @@ describe("isProblem()", () => {
 
 	it("should accept extension members alongside a known member", async () => {
 
-		expect(isProblem({ status: 404, balance: 30, accounts: [ "/account/12345" ] })).toBeTruthy();
+		expect(isProblem({ status: 404, balance: 30, accounts: ["/account/12345"] })).toBeTruthy();
 
 	});
 
 	it.each([
-		[ "an empty object", {} ],
-		[ "only extension members", { balance: 30 } ]
+		["an empty object", {}],
+		["only extension members", { balance: 30 }]
 	])("should reject an object carrying no known member: %s", async (_, value) => {
 
 		expect(isProblem(value)).toBeFalsy();
@@ -62,12 +62,12 @@ describe("isProblem()", () => {
 	});
 
 	it.each([
-		[ "type", { type: 0 } ],
-		[ "status", { status: "404" } ],
-		[ "title", { title: 0 } ],
-		[ "detail", { detail: 0 } ],
-		[ "instance", { instance: 0 } ],
-		[ "report", { report: () => undefined } ]
+		["type", { type: 0 }],
+		["status", { status: "404" }],
+		["title", { title: 0 }],
+		["detail", { detail: 0 }],
+		["instance", { instance: 0 }],
+		["report", { report: () => undefined }]
 	])("should reject an object carrying a malformed %s member", async (_, value) => {
 
 		expect(isProblem(value)).toBeFalsy();
@@ -75,12 +75,12 @@ describe("isProblem()", () => {
 	});
 
 	it.each([
-		[ "null", null ],
-		[ "undefined", undefined ],
-		[ "a string", "Not Found" ],
-		[ "a number", 404 ],
-		[ "an array", [ { status: 404 } ] ],
-		[ "an error", new Error("Network error") ]
+		["null", null],
+		["undefined", undefined],
+		["a string", "Not Found"],
+		["a number", 404],
+		["an array", [{ status: 404 }]],
+		["an error", new Error("Network error")]
 	])("should reject %s", async (_, value) => {
 
 		expect(isProblem(value)).toBeFalsy();
@@ -107,8 +107,8 @@ describe("toProblem()", () => {
 	});
 
 	it.each([
-		[ "an object", { balance: 30 } ],
-		[ "a scalar", "Network error" ]
+		["an object", { balance: 30 }],
+		["a scalar", "Network error"]
 	])("should carry %s as report", async (_, value) => {
 
 		expect(toProblem(value)).toEqual({ status: NetworkError, report: value });
@@ -116,8 +116,8 @@ describe("toProblem()", () => {
 	});
 
 	it.each([
-		[ "undefined", undefined, "undefined" ],
-		[ "a function", () => undefined, "() => undefined" ]
+		["undefined", undefined, "undefined"],
+		["a function", () => undefined, "() => undefined"]
 	])("should render %s as detail", async (_, value, detail) => {
 
 		expect(toProblem(value)).toEqual({ status: NetworkError, detail });
@@ -171,7 +171,7 @@ describe("reject()", () => {
 
 	describe("successful responses", () => {
 
-		it.each([ 200, 204, 299 ])("should resolve with a response stating <%i> unchanged", async status => {
+		it.each([200, 204, 299])("should resolve with a response stating <%i> unchanged", async status => {
 
 			const response = new Response(null, { status });
 
@@ -194,7 +194,7 @@ describe("reject()", () => {
 
 	describe("unsuccessful responses", () => {
 
-		it.each([ 304, 404, 500 ])("should reject a response stating <%i> with its status and reason phrase", async status => {
+		it.each([304, 404, 500])("should reject a response stating <%i> with its status and reason phrase", async status => {
 
 			const response = new Response(null, { status, statusText: "Failure" });
 
@@ -203,8 +203,8 @@ describe("reject()", () => {
 		});
 
 		it.each([
-			[ "a bodiless response", failing(null) ],
-			[ "a response stating a problem body", failing(JSON.stringify({ title: "Failure" }), "application/problem+json") ]
+			["a bodiless response", failing(null)],
+			["a response stating a problem body", failing(JSON.stringify({ title: "Failure" }), "application/problem+json")]
 		])("should reject %s with an immutable problem", async (_, response) => {
 
 			expect(Object.isFrozen(await rejecting(response))).toBeTruthy();
@@ -217,7 +217,7 @@ describe("reject()", () => {
 
 		it("should adopt a problem body as the problem", async () => {
 
-			const body = { type: "validation-error", detail: "Invalid email", fields: [ "email" ] };
+			const body = { type: "validation-error", detail: "Invalid email", fields: ["email"] };
 
 			expect(await rejecting(failing(JSON.stringify(body), "application/problem+json")))
 				.toStrictEqual({ status: 400, ...body });
@@ -243,7 +243,7 @@ describe("reject()", () => {
 
 		it("should report a problem body stating no problem", async () => {
 
-			const body = { fields: [ "email" ] };
+			const body = { fields: ["email"] };
 
 			expect(await rejecting(failing(JSON.stringify(body), "application/problem+json")))
 				.toStrictEqual({ status: 400, detail: "Bad Request", report: body });
@@ -274,7 +274,7 @@ describe("reject()", () => {
 			"application/ld+json"
 		])("should report a <%s> body as parsed JSON", async type => {
 
-			const body = { "@context": "http://schema.org", "errors": [ "field1", "field2" ] };
+			const body = { "@context": "http://schema.org", "errors": ["field1", "field2"] };
 
 			expect(await rejecting(failing(JSON.stringify(body), type)))
 				.toStrictEqual({ status: 400, detail: "Bad Request", report: body });
@@ -305,10 +305,10 @@ describe("reject()", () => {
 
 
 		it.each([
-			[ "a text body failing to be read", broken(), "text/plain" ],
-			[ "a JSON body failing to be read", broken(), "application/json" ],
-			[ "a malformed JSON body", "{", "application/json" ],
-			[ "a malformed problem body", "{", "application/problem+json" ]
+			["a text body failing to be read", broken(), "text/plain"],
+			["a JSON body failing to be read", broken(), "application/json"],
+			["a malformed JSON body", "{", "application/json"],
+			["a malformed problem body", "{", "application/problem+json"]
 		])("should reject %s with no report", async (_, body, type) => {
 
 			expect(await rejecting(failing(body, type))).toStrictEqual({ status: 400, detail: "Bad Request" });
@@ -320,14 +320,14 @@ describe("reject()", () => {
 	describe("other bodies", () => {
 
 		it.each([
-			[ "a <text/html> body", "text/html" ],
-			[ "an <application/xml> body", "application/xml" ],
-			[ "a body stating no media type", undefined ]
+			["a <text/html> body", "text/html"],
+			["an <application/xml> body", "application/xml"],
+			["a body stating no media type", undefined]
 		])("should reject %s with no report", async (_, type) => {
 
 			// an untyped blob, as a string body would be implicitly typed as `text/plain`
 
-			expect(await rejecting(failing(new Blob([ "<error/>" ]), type)))
+			expect(await rejecting(failing(new Blob(["<error/>"]), type)))
 				.toStrictEqual({ status: 400, detail: "Bad Request" });
 
 		});
@@ -337,10 +337,10 @@ describe("reject()", () => {
 	describe("rejections", () => {
 
 		it.each([
-			[ "a transport failure", new TypeError("Failed to fetch") ],
-			[ "a failure raised by a middleware", new Error("broken") ],
-			[ "an abort", new DOMException("aborted", "AbortError") ],
-			[ "a problem", { status: 404, detail: "Not Found" } satisfies Problem ]
+			["a transport failure", new TypeError("Failed to fetch")],
+			["a failure raised by a middleware", new Error("broken")],
+			["an abort", new DOMException("aborted", "AbortError")],
+			["a problem", { status: 404, detail: "Not Found" } satisfies Problem]
 		])("should relay %s unchanged", async (_, error) => {
 
 			await expect(reject()(vi.fn<Fetch>().mockRejectedValue(error))(url)).rejects.toBe(error);

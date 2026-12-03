@@ -231,8 +231,8 @@ describe("monitor()", () => {
 		});
 
 		it.each([
-			[ "the caching layer below", "0" ],
-			[ "an upstream cache", "30" ]
+			["the caching layer below", "0"],
+			["an upstream cache", "30"]
 		])("should report a response served from %s", async (_, age) => {
 
 			const logger = recording();
@@ -264,7 +264,7 @@ describe("monitor()", () => {
 
 			await monitor(logger)(failing(new TypeError("network error")))(url).catch(() => undefined);
 
-			expect(logger.warn.mock.calls).toEqual([ [ `GET ${url} >> network error` ] ]);
+			expect(logger.warn.mock.calls).toEqual([[`GET ${url} >> network error`]]);
 
 		});
 
@@ -354,12 +354,12 @@ describe("monitor()", () => {
 
 			const exchange = monitor(logger)(serving)(url);
 
-			expect(logger.busy.mock.calls).toEqual([ [ true ] ]);
+			expect(logger.busy.mock.calls).toEqual([[true]]);
 
 			settle();
 			await exchange;
 
-			expect(logger.busy.mock.calls).toEqual([ [ true ], [ false ] ]);
+			expect(logger.busy.mock.calls).toEqual([[true], [false]]);
 
 		});
 
@@ -369,14 +369,14 @@ describe("monitor()", () => {
 			const { serving, settle } = stalling();
 			const client = monitor(logger)(serving);
 
-			const exchanges = Promise.all([ client(url), client(url) ]);
+			const exchanges = Promise.all([client(url), client(url)]);
 
-			expect(logger.busy.mock.calls).toEqual([ [ true ] ]);
+			expect(logger.busy.mock.calls).toEqual([[true]]);
 
 			settle();
 			await exchanges;
 
-			expect(logger.busy.mock.calls).toEqual([ [ true ], [ false ] ]);
+			expect(logger.busy.mock.calls).toEqual([[true], [false]]);
 
 		});
 
@@ -388,20 +388,20 @@ describe("monitor()", () => {
 			await client(url);
 			await client(url);
 
-			expect(logger.busy.mock.calls).toEqual([ [ true ], [ false ], [ true ], [ false ] ]);
+			expect(logger.busy.mock.calls).toEqual([[true], [false], [true], [false]]);
 
 		});
 
 		it.each([
-			[ "fails", failing ],
-			[ "is aborted", aborting ]
+			["fails", failing],
+			["is aborted", aborting]
 		])("should state the client is idle after an exchange %s", async (_, fetcher) => {
 
 			const logger = recording();
 
 			await monitor(logger)(fetcher())(url).catch(() => undefined);
 
-			expect(logger.busy.mock.calls).toEqual([ [ true ], [ false ] ]);
+			expect(logger.busy.mock.calls).toEqual([[true], [false]]);
 
 		});
 
@@ -428,12 +428,12 @@ describe("monitor()", () => {
 
 			await client("not a URL");
 
-			expect(logger.busy.mock.calls).toEqual([ [ true ] ]);
+			expect(logger.busy.mock.calls).toEqual([[true]]);
 
 			settle();
 			await exchange;
 
-			expect(logger.busy.mock.calls).toEqual([ [ true ], [ false ] ]);
+			expect(logger.busy.mock.calls).toEqual([[true], [false]]);
 
 		});
 

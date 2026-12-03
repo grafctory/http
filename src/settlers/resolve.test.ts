@@ -50,8 +50,8 @@ describe("resolve()", () => {
 	describe("answered exchanges", () => {
 
 		it.each([
-			[ "a successful", new Response() ],
-			[ "an unsuccessful", new Response(null, { status: NotFound }) ]
+			["a successful", new Response()],
+			["an unsuccessful", new Response(null, { status: NotFound })]
 		])("should relay %s response unchanged", async (_, response) => {
 
 			await expect(resolve()(serving(response))(url)).resolves.toBe(response);
@@ -108,22 +108,22 @@ describe("resolve()", () => {
 
 
 		it.each([
-			[ "ENOTFOUND", "dns_error", BadGateway ],
-			[ "EAI_AGAIN", "dns_timeout", GatewayTimeout ],
-			[ "ECONNREFUSED", "connection_refused", BadGateway ],
-			[ "UND_ERR_CONNECT_TIMEOUT", "connection_timeout", GatewayTimeout ],
-			[ "ETIMEDOUT", "connection_timeout", GatewayTimeout ],
-			[ "ECONNRESET", "connection_terminated", BadGateway ],
-			[ "UND_ERR_SOCKET", "connection_terminated", BadGateway ],
-			[ "EPIPE", "connection_terminated", BadGateway ],
-			[ "CERT_HAS_EXPIRED", "tls_certificate_error", BadGateway ],
-			[ "DEPTH_ZERO_SELF_SIGNED_CERT", "tls_certificate_error", BadGateway ],
-			[ "SELF_SIGNED_CERT_IN_CHAIN", "tls_certificate_error", BadGateway ],
-			[ "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "tls_certificate_error", BadGateway ],
-			[ "ERR_TLS_CERT_ALTNAME_INVALID", "tls_certificate_error", BadGateway ],
-			[ "ERR_SSL_WRONG_VERSION_NUMBER", "tls_protocol_error", BadGateway ],
-			[ "ERR_TLS_HANDSHAKE_TIMEOUT", "tls_protocol_error", BadGateway ],
-			[ "EUNKNOWN", "destination_unavailable", BadGateway ]
+			["ENOTFOUND", "dns_error", BadGateway],
+			["EAI_AGAIN", "dns_timeout", GatewayTimeout],
+			["ECONNREFUSED", "connection_refused", BadGateway],
+			["UND_ERR_CONNECT_TIMEOUT", "connection_timeout", GatewayTimeout],
+			["ETIMEDOUT", "connection_timeout", GatewayTimeout],
+			["ECONNRESET", "connection_terminated", BadGateway],
+			["UND_ERR_SOCKET", "connection_terminated", BadGateway],
+			["EPIPE", "connection_terminated", BadGateway],
+			["CERT_HAS_EXPIRED", "tls_certificate_error", BadGateway],
+			["DEPTH_ZERO_SELF_SIGNED_CERT", "tls_certificate_error", BadGateway],
+			["SELF_SIGNED_CERT_IN_CHAIN", "tls_certificate_error", BadGateway],
+			["UNABLE_TO_VERIFY_LEAF_SIGNATURE", "tls_certificate_error", BadGateway],
+			["ERR_TLS_CERT_ALTNAME_INVALID", "tls_certificate_error", BadGateway],
+			["ERR_SSL_WRONG_VERSION_NUMBER", "tls_protocol_error", BadGateway],
+			["ERR_TLS_HANDSHAKE_TIMEOUT", "tls_protocol_error", BadGateway],
+			["EUNKNOWN", "destination_unavailable", BadGateway]
 		])("should answer a failure caused by <%s> with <%s>", async (code, error, status) => {
 
 			const response = await resolve()(failing(caused(code)))(url);
@@ -134,9 +134,9 @@ describe("resolve()", () => {
 		});
 
 		it.each([
-			[ "a timed out exchange", new DOMException("timed out", "TimeoutError"), "connection_timeout", GatewayTimeout ],
-			[ "a failure stating no cause", new TypeError("Failed to fetch"), "destination_unavailable", BadGateway ],
-			[ "a failure whose cause states no code", new TypeError("fetch failed", { cause: new Error("refused") }), "destination_unavailable", BadGateway ]
+			["a timed out exchange", new DOMException("timed out", "TimeoutError"), "connection_timeout", GatewayTimeout],
+			["a failure stating no cause", new TypeError("Failed to fetch"), "destination_unavailable", BadGateway],
+			["a failure whose cause states no code", new TypeError("fetch failed", { cause: new Error("refused") }), "destination_unavailable", BadGateway]
 		])("should answer %s with <%s>", async (_, failure, error, status) => {
 
 			const response = await resolve()(failing(failure))(url);
@@ -170,9 +170,9 @@ describe("resolve()", () => {
 		});
 
 		it.each([
-			[ "a string", url ],
-			[ "a URL", new URL(url) ],
-			[ "a request", new Request(url) ]
+			["a string", url],
+			["a URL", new URL(url)],
+			["a request", new Request(url)]
 		])("should state the target stated by %s input as the URL, on clones too", async (_, input) => {
 
 			const response = await resolve()(failing(new TypeError("network error")))(input);
@@ -196,7 +196,7 @@ describe("resolve()", () => {
 
 	describe("problems", () => {
 
-		it.each([ 300, NotFound, 599 ])("should restate a problem stating the origin status <%i> under that status", async status => {
+		it.each([300, NotFound, 599])("should restate a problem stating the origin status <%i> under that status", async status => {
 
 			const response = await resolve()(failing({ status, detail: "origin failure" }))(url);
 
@@ -216,7 +216,11 @@ describe("resolve()", () => {
 
 		it("should restate a problem stating an origin status in a problem body naming the target", async () => {
 
-			const response = await resolve()(failing({ status: NotFound, detail: "Not Found", report: "missing" }))(url);
+			const response = await resolve()(failing({
+				status: NotFound,
+				detail: "Not Found",
+				report: "missing"
+			}))(url);
 
 			expect(response.headers.get("content-type")).toBe("application/problem+json");
 			expect(await response.json()).toEqual({
@@ -229,11 +233,11 @@ describe("resolve()", () => {
 		});
 
 		it.each([
-			[ "a network error status", { status: NetworkError, detail: "fetch error" } ],
-			[ "no status", { detail: "fetch error" } ],
-			[ "a successful status", { status: 200, detail: "fetch error" } ],
-			[ "a status below the redirection range", { status: 299, detail: "fetch error" } ],
-			[ "a status above the range a response admits", { status: 600, detail: "fetch error" } ]
+			["a network error status", { status: NetworkError, detail: "fetch error" }],
+			["no status", { detail: "fetch error" }],
+			["a successful status", { status: 200, detail: "fetch error" }],
+			["a status below the redirection range", { status: 299, detail: "fetch error" }],
+			["a status above the range a response admits", { status: 600, detail: "fetch error" }]
 		])("should answer a problem stating %s as an unavailable destination", async (_, problem) => {
 
 			const response = await resolve()(failing(problem))(url);
@@ -277,9 +281,9 @@ describe("resolve()", () => {
 	describe("other values", () => {
 
 		it.each([
-			[ "a string", "refused" ],
-			[ "undefined", undefined ],
-			[ "a plain object", { balance: 30 } ]
+			["a string", "refused"],
+			["undefined", undefined],
+			["a plain object", { balance: 30 }]
 		])("should answer %s as an unavailable destination", async (_, value) => {
 
 			const response = await resolve()(failing(value))(url);

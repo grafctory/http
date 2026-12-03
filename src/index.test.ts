@@ -87,7 +87,7 @@ describe("createFetch()", () => {
 
 		await client(url);
 
-		const [ [ input, init ] ] = mock.mock.calls;
+		const [[input, init]] = mock.mock.calls;
 
 		expect(new Request(input, init).headers.get("Trace")).toBe("outer, inner");
 	});
@@ -177,13 +177,13 @@ describe("getTarget()", () => {
 
 	it("should drop the fragment of a target stated as a string", async () => {
 
-		expect(getTarget(`${ url }#section`).href).toBe(url);
+		expect(getTarget(`${url}#section`).href).toBe(url);
 
 	});
 
 	it("should drop the fragment of a target stated as a URL", async () => {
 
-		expect(getTarget(new URL(`${ url }#section`)).href).toBe(url);
+		expect(getTarget(new URL(`${url}#section`)).href).toBe(url);
 
 	});
 
@@ -197,25 +197,25 @@ describe("getMedia()", () => {
 
 		it("should identify the media type of a known extension", async () => {
 
-			expect(getMedia(`${ base }/guide.md`)).toBe("text/markdown");
+			expect(getMedia(`${base}/guide.md`)).toBe("text/markdown");
 
 		});
 
 		it("should match the extension case-insensitively", async () => {
 
-			expect(getMedia(`${ base }/GUIDE.MD`)).toBe("text/markdown");
+			expect(getMedia(`${base}/GUIDE.MD`)).toBe("text/markdown");
 
 		});
 
 		it("should identify any media type for an unknown extension", async () => {
 
-			expect(getMedia(`${ base }/data.xyz`)).toBe("*/*");
+			expect(getMedia(`${base}/data.xyz`)).toBe("*/*");
 
 		});
 
 		it("should take the last extension of a name carrying several", async () => {
 
-			expect(getMedia(`${ base }/data.json.md`)).toBe("text/markdown");
+			expect(getMedia(`${base}/data.json.md`)).toBe("text/markdown");
 
 		});
 
@@ -226,19 +226,19 @@ describe("getMedia()", () => {
 			"/.md" // a hidden name
 		])("should identify any media type for <%s>", async path => {
 
-			expect(getMedia(`${ base }${ path }`)).toBe("*/*");
+			expect(getMedia(`${base}${path}`)).toBe("*/*");
 
 		});
 
 		it("should ignore the query and the fragment", async () => {
 
-			expect(getMedia(`${ base }/guide.md?format=x.json#part.html`)).toBe("text/markdown");
+			expect(getMedia(`${base}/guide.md?format=x.json#part.html`)).toBe("text/markdown");
 
 		});
 
 		it("should not take an inherited key for a known extension", async () => {
 
-			expect(getMedia(`${ base }/data.constructor`)).toBe("*/*");
+			expect(getMedia(`${base}/data.constructor`)).toBe("*/*");
 
 		});
 
@@ -248,13 +248,13 @@ describe("getMedia()", () => {
 
 		it("should identify the media type of a target stated as a URL", async () => {
 
-			expect(getMedia(new URL(`${ base }/data.json`))).toBe("application/json");
+			expect(getMedia(new URL(`${base}/data.json`))).toBe("application/json");
 
 		});
 
 		it("should identify the media type of a request input", async () => {
 
-			expect(getMedia(new Request(`${ base }/data.json`))).toBe("application/json");
+			expect(getMedia(new Request(`${base}/data.json`))).toBe("application/json");
 
 		});
 
@@ -270,19 +270,19 @@ describe("getMedia()", () => {
 
 		it("should give precedence to the stated media types", async () => {
 
-			expect(getMedia(`${ base }/guide.md`, { md: "text/x-markdown" })).toBe("text/x-markdown");
+			expect(getMedia(`${base}/guide.md`, { md: "text/x-markdown" })).toBe("text/x-markdown");
 
 		});
 
 		it("should add the stated media types", async () => {
 
-			expect(getMedia(`${ base }/guide.mdx`, { mdx: "text/mdx" })).toBe("text/mdx");
+			expect(getMedia(`${base}/guide.mdx`, { mdx: "text/mdx" })).toBe("text/mdx");
 
 		});
 
 		it("should fall back to the default media types", async () => {
 
-			expect(getMedia(`${ base }/data.json`, { mdx: "text/mdx" })).toBe("application/json");
+			expect(getMedia(`${base}/data.json`, { mdx: "text/mdx" })).toBe("application/json");
 
 		});
 
@@ -294,7 +294,7 @@ describe("getHeaders()", () => {
 
 	it("should report no header field for an exchange stating none", async () => {
 
-		expect([ ...getHeaders(url) ]).toStrictEqual([]);
+		expect([...getHeaders(url)]).toStrictEqual([]);
 
 	});
 
@@ -386,9 +386,9 @@ describe("parseInstant()", () => {
 	});
 
 	it.each([
-		[ "IMF-fixdate", "Sun, 06 Nov 1994 08:49:37 GMT" ],
-		[ "rfc850-date", "Sunday, 06-Nov-94 08:49:37 GMT" ],
-		[ "asctime-date", "Sun Nov  6 08:49:37 1994" ]
+		["IMF-fixdate", "Sun, 06 Nov 1994 08:49:37 GMT"],
+		["rfc850-date", "Sunday, 06-Nov-94 08:49:37 GMT"],
+		["asctime-date", "Sun Nov  6 08:49:37 1994"]
 	])("should report the instant an %s states", async (_, date) => {
 
 		expect(parseInstant(date)).toBe(instant);
@@ -496,10 +496,10 @@ describe("parseQuoted()", () => {
 	});
 
 	it.each([
-		[ "a token", "gzip" ],
-		[ "a quote left unclosed", "\"gzip" ],
-		[ "a value merely carrying quotes", "a\"b\"c" ],
-		[ "nothing", "" ]
+		["a token", "gzip"],
+		["a quote left unclosed", "\"gzip"],
+		["a value merely carrying quotes", "a\"b\"c"],
+		["nothing", ""]
 	])("should report %s as it stands", async (_, value) => {
 
 		expect(parseQuoted(value)).toBe(value);
@@ -512,53 +512,53 @@ describe("parseList()", () => {
 
 	it("should report the elements of a list", async () => {
 
-		expect(parseList("one, two, three")).toStrictEqual([ "one", "two", "three" ]);
+		expect(parseList("one, two, three")).toStrictEqual(["one", "two", "three"]);
 
 	});
 
 	it("should trim the whitespace surrounding an element", async () => {
 
-		expect(parseList("  one  ,\ttwo\t")).toStrictEqual([ "one", "two" ]);
+		expect(parseList("  one  ,\ttwo\t")).toStrictEqual(["one", "two"]);
 
 	});
 
 	it("should retain the parameters an element carries", async () => {
 
 		expect(parseList("\"cache\"; hit; ttl=60, \"other\"; fwd=miss"))
-			.toStrictEqual([ "\"cache\"; hit; ttl=60", "\"other\"; fwd=miss" ]);
+			.toStrictEqual(["\"cache\"; hit; ttl=60", "\"other\"; fwd=miss"]);
 
 	});
 
 	it("should retain a separator carried by a quoted value", async () => {
 
-		expect(parseList("private=\"a,b\", max-age=60")).toStrictEqual([ "private=\"a,b\"", "max-age=60" ]);
+		expect(parseList("private=\"a,b\", max-age=60")).toStrictEqual(["private=\"a,b\"", "max-age=60"]);
 
 	});
 
 	it("should retain an escaped quote carried by a quoted value", async () => {
 
-		expect(parseList("key=\"a\\\",b\", other")).toStrictEqual([ "key=\"a\\\",b\"", "other" ]);
+		expect(parseList("key=\"a\\\",b\", other")).toStrictEqual(["key=\"a\\\",b\"", "other"]);
 
 	});
 
 	it("should report a list stating a single element", async () => {
 
-		expect(parseList("gzip")).toStrictEqual([ "gzip" ]);
+		expect(parseList("gzip")).toStrictEqual(["gzip"]);
 
 	});
 
 	it.each([
-		[ "a leading comma", ",gzip, identity" ],
-		[ "a trailing comma", "gzip, identity," ],
-		[ "merged empty elements", "gzip,, identity" ],
-		[ "whitespace around the separators", "gzip  ,\tidentity" ]
+		["a leading comma", ",gzip, identity"],
+		["a trailing comma", "gzip, identity,"],
+		["merged empty elements", "gzip,, identity"],
+		["whitespace around the separators", "gzip  ,\tidentity"]
 	])("should ignore %s", async (_, value) => {
 
-		expect(parseList(value)).toStrictEqual([ "gzip", "identity" ]);
+		expect(parseList(value)).toStrictEqual(["gzip", "identity"]);
 
 	});
 
-	it.each([ null, undefined, "", "  ", " , ", ",,," ])("should report no element for <%s>", async value => {
+	it.each([null, undefined, "", "  ", " , ", ",,,"])("should report no element for <%s>", async value => {
 
 		expect(parseList(value)).toStrictEqual([]);
 
@@ -570,49 +570,49 @@ describe("parseParameter()", () => {
 
 	it("should report the name and the value a parameter states", async () => {
 
-		expect(parseParameter("max-age=60")).toStrictEqual([ "max-age", "60" ]);
+		expect(parseParameter("max-age=60")).toStrictEqual(["max-age", "60"]);
 
 	});
 
 	it("should report a name in lowercase", async () => {
 
-		expect(parseParameter("Max-Age=60")).toStrictEqual([ "max-age", "60" ]);
+		expect(parseParameter("Max-Age=60")).toStrictEqual(["max-age", "60"]);
 
 	});
 
 	it("should retain the case of a value", async () => {
 
-		expect(parseParameter("fwd=Stale")).toStrictEqual([ "fwd", "Stale" ]);
+		expect(parseParameter("fwd=Stale")).toStrictEqual(["fwd", "Stale"]);
 
 	});
 
 	it("should report a parameter stating no value with an empty value", async () => {
 
-		expect(parseParameter("no-store")).toStrictEqual([ "no-store", "" ]);
+		expect(parseParameter("no-store")).toStrictEqual(["no-store", ""]);
 
 	});
 
 	it("should unquote and unescape a quoted value", async () => {
 
-		expect(parseParameter("private=\"a\\\",b\"")).toStrictEqual([ "private", "a\",b" ]);
+		expect(parseParameter("private=\"a\\\",b\"")).toStrictEqual(["private", "a\",b"]);
 
 	});
 
 	it("should split on the first equals sign alone", async () => {
 
-		expect(parseParameter("key=a=b")).toStrictEqual([ "key", "a=b" ]);
+		expect(parseParameter("key=a=b")).toStrictEqual(["key", "a=b"]);
 
 	});
 
 	it("should report the whitespace an equals sign is padded with as stated", async () => {
 
-		expect(parseParameter(" q =0.5 ")).toStrictEqual([ " q ", "0.5 " ]);
+		expect(parseParameter(" q =0.5 ")).toStrictEqual([" q ", "0.5 "]);
 
 	});
 
 	it("should report nothing for an empty parameter", async () => {
 
-		expect(parseParameter("")).toStrictEqual([ "", "" ]);
+		expect(parseParameter("")).toStrictEqual(["", ""]);
 
 	});
 
@@ -623,65 +623,65 @@ describe("parseItem()", () => {
 	it("should report the value and the parameters an item states", async () => {
 
 		expect(parseItem("text/html; charset=utf-8"))
-			.toStrictEqual([ "text/html", new Map([ [ "charset", "utf-8" ] ]) ]);
+			.toStrictEqual(["text/html", new Map([["charset", "utf-8"]])]);
 
 	});
 
 	it("should report an item stating no parameter with no parameter", async () => {
 
-		expect(parseItem("text/html")).toStrictEqual([ "text/html", new Map() ]);
+		expect(parseItem("text/html")).toStrictEqual(["text/html", new Map()]);
 
 	});
 
 	it("should retain the case of a value", async () => {
 
-		expect(parseItem("Text/HTML")).toStrictEqual([ "Text/HTML", new Map() ]);
+		expect(parseItem("Text/HTML")).toStrictEqual(["Text/HTML", new Map()]);
 
 	});
 
 	it("should unquote and unescape a quoted value", async () => {
 
-		expect(parseItem("\"a\\\"b\"")).toStrictEqual([ "a\"b", new Map() ]);
+		expect(parseItem("\"a\\\"b\"")).toStrictEqual(["a\"b", new Map()]);
 
 	});
 
 	it("should retain a separator carried by a quoted value", async () => {
 
-		expect(parseItem("\"a;b\"")).toStrictEqual([ "a;b", new Map() ]);
+		expect(parseItem("\"a;b\"")).toStrictEqual(["a;b", new Map()]);
 
 	});
 
 	it("should key parameters by lowercase name", async () => {
 
 		expect(parseItem("text/html; Charset=utf-8"))
-			.toStrictEqual([ "text/html", new Map([ [ "charset", "utf-8" ] ]) ]);
+			.toStrictEqual(["text/html", new Map([["charset", "utf-8"]])]);
 
 	});
 
 	it("should report a valueless parameter with an empty value", async () => {
 
 		expect(parseItem("\"proxy\"; hit; ttl=60"))
-			.toStrictEqual([ "proxy", new Map([ [ "hit", "" ], [ "ttl", "60" ] ]) ]);
+			.toStrictEqual(["proxy", new Map([["hit", ""], ["ttl", "60"]])]);
 
 	});
 
 	it("should unquote and unescape a quoted parameter value", async () => {
 
 		expect(parseItem("form-data; name=\"a\\\"b\""))
-			.toStrictEqual([ "form-data", new Map([ [ "name", "a\"b" ] ]) ]);
+			.toStrictEqual(["form-data", new Map([["name", "a\"b"]])]);
 
 	});
 
 	it("should trim the whitespace surrounding an item", async () => {
 
 		expect(parseItem("  text/html ;\tcharset=utf-8\t"))
-			.toStrictEqual([ "text/html", new Map([ [ "charset", "utf-8" ] ]) ]);
+			.toStrictEqual(["text/html", new Map([["charset", "utf-8"]])]);
 
 	});
 
-	it.each([ null, undefined, "", "  " ])("should report no value and no parameter for <%s>", async value => {
+	it.each([null, undefined, "", "  "])("should report no value and no parameter for <%s>", async value => {
 
-		expect(parseItem(value)).toStrictEqual([ "", new Map() ]);
+		expect(parseItem(value)).toStrictEqual(["", new Map()]);
 
 	});
 
@@ -690,16 +690,16 @@ describe("parseItem()", () => {
 describe("createProxyResponse()", () => {
 
 	it.each([
-		[ "http_request_error", 400 ],
-		[ "dns_error", 502 ],
-		[ "dns_timeout", 504 ],
-		[ "connection_refused", 502 ],
-		[ "connection_timeout", 504 ],
-		[ "connection_terminated", 502 ],
-		[ "tls_certificate_error", 502 ],
-		[ "tls_protocol_error", 502 ],
-		[ "destination_unavailable", 502 ],
-		[ "http_response_timeout", 504 ]
+		["http_request_error", 400],
+		["dns_error", 502],
+		["dns_timeout", 504],
+		["connection_refused", 502],
+		["connection_timeout", 504],
+		["connection_terminated", 502],
+		["tls_certificate_error", 502],
+		["tls_protocol_error", 502],
+		["destination_unavailable", 502],
+		["http_response_timeout", 504]
 	] as const)("should answer <%s> with <%i>", async (error, status) => { // literal types narrow rows to ProxyError
 
 		expect(createProxyResponse(url, error, "reason").status).toBe(status);
@@ -774,7 +774,7 @@ describe("createProxyResponse()", () => {
 
 describe("createProblemResponse()", () => {
 
-	it.each([ 200, 404, 599 ])("should answer with the status <%i> the problem states", async status => {
+	it.each([200, 404, 599])("should answer with the status <%i> the problem states", async status => {
 
 		expect(createProblemResponse(url, { status }).status).toBe(status);
 
@@ -813,7 +813,12 @@ describe("createProblemResponse()", () => {
 		const response = createProblemResponse(url, { status: 404, detail: "Not Found", report: { field: "id" } });
 
 		expect(response.headers.get("content-type")).toBe("application/problem+json");
-		expect(await response.json()).toEqual({ status: 404, detail: "Not Found", report: { field: "id" }, instance: url });
+		expect(await response.json()).toEqual({
+			status: 404,
+			detail: "Not Found",
+			report: { field: "id" },
+			instance: url
+		});
 
 	});
 
@@ -825,7 +830,7 @@ describe("createProblemResponse()", () => {
 
 	});
 
-	it.each([ 204, 205, 304 ])("should answer with no body under <%i>", async status => {
+	it.each([204, 205, 304])("should answer with no body under <%i>", async status => {
 
 		const response = createProblemResponse(url, { status, detail: "reason" });
 
@@ -850,7 +855,10 @@ describe("createProblemResponse()", () => {
 
 	it("should state the target, status, reason phrase, header fields and body on clones", async () => {
 
-		const response = createProblemResponse(url, { status: 404, detail: "Not Found" }, { "Proxy-Status": "grafctory" });
+		const response = createProblemResponse(url, {
+			status: 404,
+			detail: "Not Found"
+		}, { "Proxy-Status": "grafctory" });
 		const clone = response.clone();
 
 		expect(clone.url).toBe(url);
@@ -861,7 +869,7 @@ describe("createProblemResponse()", () => {
 
 	});
 
-	it.each([ 0, 199, 600 ])("should reject the status <%i> outside the range a response admits", async status => {
+	it.each([0, 199, 600])("should reject the status <%i> outside the range a response admits", async status => {
 
 		expect(() => createProblemResponse(url, { status })).toThrow(RangeError);
 
@@ -918,10 +926,10 @@ describe("getFailureCode()", () => {
 	});
 
 	it.each([
-		[ "an error stating no cause", new TypeError("fetch failed") ],
-		[ "a cause stating no code", new TypeError("fetch failed", { cause: new Error("refused") }) ],
-		[ "a cause stating a code that is not a string", new TypeError("fetch failed", { cause: Object.assign(new Error(), { code: 1 }) }) ],
-		[ "a value other than an error", "refused" ]
+		["an error stating no cause", new TypeError("fetch failed")],
+		["a cause stating no code", new TypeError("fetch failed", { cause: new Error("refused") })],
+		["a cause stating a code that is not a string", new TypeError("fetch failed", { cause: Object.assign(new Error(), { code: 1 }) })],
+		["a value other than an error", "refused"]
 	])("should retrieve no code from %s", async (_, error) => {
 
 		expect(getFailureCode(error)).toBeUndefined();

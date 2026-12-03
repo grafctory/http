@@ -289,7 +289,7 @@ export function reject(): Middleware {
 
 			const report = TextMIME.test(mime) ? response.text()
 				: JSONMIME.test(mime) ? response.json()
-				: undefined;
+					: undefined;
 
 			return (report === undefined ? Promise.resolve(problem) : report.then(
 				value => ProblemMIME.test(mime) && isProblem(value)

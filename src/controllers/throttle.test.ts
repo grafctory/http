@@ -91,7 +91,7 @@ describe("throttle()", () => {
 
 	describe("transient failures", () => {
 
-		it.each([ 408, 429, 500, 503, 599 ])("should retry exchanges failing on %i", async status => {
+		it.each([408, 429, 500, 503, 599])("should retry exchanges failing on %i", async status => {
 
 			const response = new Response();
 			const mock = serving(failing(status), response);
@@ -102,7 +102,7 @@ describe("throttle()", () => {
 
 		});
 
-		it.each([ 302, 400, 401, 404, 451 ])("should relay exchanges failing on %i as they stand", async status => {
+		it.each([302, 400, 401, 404, 451])("should relay exchanges failing on %i as they stand", async status => {
 
 			const response = failing(status);
 			const mock = serving(response);
@@ -120,7 +120,7 @@ describe("throttle()", () => {
 
 			await throttle({ attempts: 2 })(mock)(url, init);
 
-			expect(mock.mock.calls).toEqual([ [ url, init ], [ url, init ] ]);
+			expect(mock.mock.calls).toEqual([[url, init], [url, init]]);
 
 		});
 
@@ -139,12 +139,12 @@ describe("throttle()", () => {
 
 
 		it.each([
-			[ "connection_refused", 502 ],
-			[ "connection_terminated", 502 ],
-			[ "connection_timeout", 504 ],
-			[ "dns_timeout", 504 ],
-			[ "destination_unavailable", 502 ],
-			[ "http_response_timeout", 504 ]
+			["connection_refused", 502],
+			["connection_terminated", 502],
+			["connection_timeout", 504],
+			["dns_timeout", 504],
+			["destination_unavailable", 502],
+			["http_response_timeout", 504]
 		])("should retry exchanges failing on <%s>", async (error, status) => {
 
 			const response = new Response();
@@ -157,11 +157,11 @@ describe("throttle()", () => {
 		});
 
 		it.each([
-			[ "dns_error", 502 ],
-			[ "tls_certificate_error", 502 ],
-			[ "tls_protocol_error", 502 ],
-			[ "http_request_error", 400 ],
-			[ "proxy_internal_error", 500 ]
+			["dns_error", 502],
+			["tls_certificate_error", 502],
+			["tls_protocol_error", 502],
+			["http_request_error", 400],
+			["proxy_internal_error", 500]
 		])("should relay exchanges failing on <%s> as they stand", async (error, status) => {
 
 			const response = proxied(status, error);
@@ -282,9 +282,9 @@ describe("throttle()", () => {
 
 		it.each([
 
-			[ "no delay is asked for", undefined ],
-			[ "the delay asked for is malformed", "soon" ],
-			[ "the delay asked for has elapsed", new Date(2000, 0, 1).toUTCString() ]
+			["no delay is asked for", undefined],
+			["the delay asked for is malformed", "soon"],
+			["the delay asked for has elapsed", new Date(2000, 0, 1).toUTCString()]
 
 		])("should retry at once if %s", async (_, after) => {
 
@@ -302,8 +302,8 @@ describe("throttle()", () => {
 	describe("options", () => {
 
 		it.each([
-			[ "minimum", { minimum: -1 } ],
-			[ "maximum", { maximum: -1 } ]
+			["minimum", { minimum: -1 }],
+			["maximum", { maximum: -1 }]
 		])("should reject an out of range %s", async (_, options) => {
 
 			expect(() => throttle(options)).toThrow(Error);
