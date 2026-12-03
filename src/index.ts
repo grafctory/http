@@ -781,7 +781,7 @@ export const NetworkAuthenticationRequired = 511;
  * Types both the standard {@link https://developer.mozilla.org/docs/Web/API/Window/fetch `fetch`} function and the
  * drop-in replacements derived from it, so that wrapped clients stay interchangeable with the platform primitive.
  */
-export type Fetch = typeof fetch;
+export type Fetch = typeof fetch
 
 /**
  * Fetch middleware.

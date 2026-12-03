@@ -28,10 +28,10 @@ const url = "https://api.example.com/data";
  */
 function recording(): {
 
-	readonly busy: Mock<(status: boolean) => void>;
+	readonly busy: Mock<(status: boolean) => void>
 
-	readonly info: Mock<(message: string) => void>;
-	readonly warn: Mock<(message: string) => void>;
+	readonly info: Mock<(message: string) => void>
+	readonly warn: Mock<(message: string) => void>
 
 } {
 
@@ -49,11 +49,44 @@ function serving(response: Response = new Response()): Mock<Fetch> {
 }
 
 /**
- * Creates a response reporting itself as served from a cache, under the given `Age` field value.
+ * Creates a mock fetch failing every exchange with the given error.
  */
-function cached(age: string): Response {
+function failing(error: Error = new TypeError("network error")): Mock<Fetch> {
 
-	return new Response(null, { headers: { "Age": age } });
+	return vi.fn<Fetch>().mockRejectedValue(error);
+
+}
+
+/**
+ * Creates a mock fetch aborting every exchange.
+ */
+function aborting(): Mock<Fetch> {
+
+	return failing(new DOMException("aborted", "AbortError"));
+
+}
+
+/**
+ * Creates a mock fetch leaving every exchange in flight until `settle` answers them all at once.
+ */
+function stalling(): {
+
+	readonly serving: Mock<Fetch>
+	readonly settle: () => void
+
+} {
+
+	const settlers: ((response: Response) => void)[] = []; // async latch: every stalled exchange parks here
+
+	return {
+
+		serving: vi.fn<Fetch>().mockImplementation(() => new Promise<Response>(resolve => {
+			settlers.push(resolve);
+		})),
+
+		settle: () => settlers.forEach(settler => settler(new Response()))
+
+	};
 
 }
 
@@ -61,31 +94,6 @@ function cached(age: string): Response {
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 describe("monitor()", () => {
-
-	describe("malformed targets", () => {
-
-		it("should report a malformed target as it stands", async () => {
-
-			const logger = recording();
-
-			await monitor(logger)(serving())("not a URL");
-
-			expect(logger.info).toHaveBeenCalledWith("GET not a URL");
-
-		});
-
-		it("should relay an exchange stating a malformed target", async () => {
-
-			const response = new Response();
-			const mock = serving(response);
-
-			await expect(monitor(recording())(mock)("not a URL")).resolves.toBe(response);
-
-			expect(mock).toHaveBeenCalledWith("not a URL", undefined);
-
-		});
-
-	});
 
 	describe("relayed exchanges", () => {
 
@@ -164,6 +172,31 @@ describe("monitor()", () => {
 
 	});
 
+	describe("malformed targets", () => {
+
+		it("should report a malformed target as it stands", async () => {
+
+			const logger = recording();
+
+			await monitor(logger)(serving())("not a URL");
+
+			expect(logger.info).toHaveBeenCalledWith("GET not a URL");
+
+		});
+
+		it("should relay an exchange stating a malformed target", async () => {
+
+			const response = new Response();
+			const mock = serving(response);
+
+			await expect(monitor(recording())(mock)("not a URL")).resolves.toBe(response);
+
+			expect(mock).toHaveBeenCalledWith("not a URL", undefined);
+
+		});
+
+	});
+
 	describe("answered exchanges", () => {
 
 		it("should report an unsuccessful response as a warning", async () => {
@@ -197,21 +230,14 @@ describe("monitor()", () => {
 
 		});
 
-		it("should report a response served from a cache", async () => {
+		it.each([
+			[ "the caching layer below", "0" ],
+			[ "an upstream cache", "30" ]
+		])("should report a response served from %s", async (_, age) => {
 
 			const logger = recording();
 
-			await monitor(logger)(serving(cached("0")))(url);
-
-			expect(logger.info).toHaveBeenLastCalledWith(`GET ${url} >> 200 Retrieved From Cache`);
-
-		});
-
-		it("should report a response an upstream cache aged", async () => {
-
-			const logger = recording();
-
-			await monitor(logger)(serving(cached("30")))(url);
+			await monitor(logger)(serving(new Response(null, { headers: { "Age": age } })))(url);
 
 			expect(logger.info).toHaveBeenLastCalledWith(`GET ${url} >> 200 Retrieved From Cache`);
 
@@ -232,33 +258,13 @@ describe("monitor()", () => {
 
 	describe("failed exchanges", () => {
 
-		/**
-		 * Creates a mock fetch failing every exchange with the given error.
-		 */
-		function failing(error: Error): Mock<Fetch> {
-
-			return vi.fn<Fetch>().mockRejectedValue(error);
-
-		}
-
-
-		it("should report a failed exchange as a warning", async () => {
-
-			const logger = recording();
-
-			await monitor(logger)(failing(new TypeError("network error")))(url).catch(() => undefined);
-
-			expect(logger.warn).toHaveBeenCalledWith(`GET ${url} >> network error`);
-
-		});
-
 		it("should report a failed exchange with a single warning", async () => {
 
 			const logger = recording();
 
 			await monitor(logger)(failing(new TypeError("network error")))(url).catch(() => undefined);
 
-			expect(logger.warn).toHaveBeenCalledTimes(1);
+			expect(logger.warn.mock.calls).toEqual([ [ `GET ${url} >> network error` ] ]);
 
 		});
 
@@ -320,16 +326,6 @@ describe("monitor()", () => {
 
 	describe("aborted exchanges", () => {
 
-		/**
-		 * Creates a mock fetch aborting every exchange.
-		 */
-		function aborting(): Mock<Fetch> {
-
-			return vi.fn<Fetch>().mockRejectedValue(new DOMException("aborted", "AbortError"));
-
-		}
-
-
 		it("should relay an abort as a rejection", async () => {
 
 			await expect(monitor(recording())(aborting())(url)).rejects.toHaveProperty("name", "AbortError");
@@ -347,44 +343,9 @@ describe("monitor()", () => {
 
 		});
 
-		it("should state the client is idle after an exchange is aborted", async () => {
-
-			const logger = recording();
-
-			await monitor(logger)(aborting())(url).catch(() => undefined);
-
-			expect(logger.busy.mock.calls).toEqual([ [ true ], [ false ] ]);
-
-		});
-
 	});
 
 	describe("busy state", () => {
-
-		/**
-		 * Creates a mock fetch leaving every exchange in flight until `settle` answers them all at once.
-		 */
-		function stalling(): {
-
-			readonly serving: Mock<Fetch>;
-			readonly settle: () => void;
-
-		} {
-
-			const settlers: ((response: Response) => void)[] = []; // async latch: every stalled exchange parks here
-
-			return {
-
-				serving: vi.fn<Fetch>().mockImplementation(() => new Promise<Response>(resolve => {
-					settlers.push(resolve);
-				})),
-
-				settle: () => settlers.forEach(settler => settler(new Response()))
-
-			};
-
-		}
-
 
 		it("should state the client is busy while an exchange is in flight", async () => {
 
@@ -393,12 +354,12 @@ describe("monitor()", () => {
 
 			const exchange = monitor(logger)(serving)(url);
 
-			expect(logger.busy.mock.calls).toEqual([[true]]);
+			expect(logger.busy.mock.calls).toEqual([ [ true ] ]);
 
 			settle();
 			await exchange;
 
-			expect(logger.busy.mock.calls).toEqual([[true], [false]]);
+			expect(logger.busy.mock.calls).toEqual([ [ true ], [ false ] ]);
 
 		});
 
@@ -408,14 +369,14 @@ describe("monitor()", () => {
 			const { serving, settle } = stalling();
 			const client = monitor(logger)(serving);
 
-			const exchanges = Promise.all([client(url), client(url)]);
+			const exchanges = Promise.all([ client(url), client(url) ]);
 
-			expect(logger.busy.mock.calls).toEqual([[true]]);
+			expect(logger.busy.mock.calls).toEqual([ [ true ] ]);
 
 			settle();
 			await exchanges;
 
-			expect(logger.busy.mock.calls).toEqual([[true], [false]]);
+			expect(logger.busy.mock.calls).toEqual([ [ true ], [ false ] ]);
 
 		});
 
@@ -427,18 +388,20 @@ describe("monitor()", () => {
 			await client(url);
 			await client(url);
 
-			expect(logger.busy.mock.calls).toEqual([[true], [false], [true], [false]]);
+			expect(logger.busy.mock.calls).toEqual([ [ true ], [ false ], [ true ], [ false ] ]);
 
 		});
 
-		it("should state the client is idle after an exchange fails", async () => {
+		it.each([
+			[ "fails", failing ],
+			[ "is aborted", aborting ]
+		])("should state the client is idle after an exchange %s", async (_, fetcher) => {
 
 			const logger = recording();
-			const failing = vi.fn<Fetch>().mockRejectedValue(new TypeError("network error"));
 
-			await monitor(logger)(failing)(url).catch(() => undefined);
+			await monitor(logger)(fetcher())(url).catch(() => undefined);
 
-			expect(logger.busy.mock.calls).toEqual([[true], [false]]);
+			expect(logger.busy.mock.calls).toEqual([ [ true ], [ false ] ]);
 
 		});
 
@@ -449,6 +412,28 @@ describe("monitor()", () => {
 			await monitor(logger)(serving())("not a URL");
 
 			expect(logger.busy).not.toHaveBeenCalled();
+
+		});
+
+		it("should leave the busy state untouched by a malformed target while other exchanges are in flight", async () => {
+
+			const logger = recording();
+			const { serving: stalled, settle } = stalling();
+
+			// only the well-formed exchange stalls, so the malformed one settles while it is still in flight
+
+			const client = monitor(logger)((input, init) => input === url ? stalled(input, init) : serving()(input, init));
+
+			const exchange = client(url);
+
+			await client("not a URL");
+
+			expect(logger.busy.mock.calls).toEqual([ [ true ] ]);
+
+			settle();
+			await exchange;
+
+			expect(logger.busy.mock.calls).toEqual([ [ true ], [ false ] ]);
 
 		});
 
@@ -467,17 +452,14 @@ describe("monitor()", () => {
 		it("should relay a failed exchange to a logger stating no members", async () => {
 
 			const error = new TypeError("network error");
-			const failing = vi.fn<Fetch>().mockRejectedValue(error);
 
-			await expect(monitor({})(failing)(url)).rejects.toBe(error);
+			await expect(monitor({})(failing(error))(url)).rejects.toBe(error);
 
 		});
 
 		it("should relay an abort to a logger stating no members", async () => {
 
-			const aborting = vi.fn<Fetch>().mockRejectedValue(new DOMException("aborted", "AbortError"));
-
-			await expect(monitor({})(aborting)(url)).rejects.toHaveProperty("name", "AbortError");
+			await expect(monitor({})(aborting())(url)).rejects.toHaveProperty("name", "AbortError");
 
 		});
 

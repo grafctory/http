@@ -42,15 +42,6 @@ function failing(error: unknown): Mock<Fetch> {
 
 }
 
-/**
- * Creates a transport failure caused by the given platform code.
- */
-function caused(code: string): TypeError {
-
-	return new TypeError("fetch failed", { cause: Object.assign(new Error(), { code }) });
-
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -58,17 +49,10 @@ describe("resolve()", () => {
 
 	describe("answered exchanges", () => {
 
-		it("should relay a successful response unchanged", async () => {
-
-			const response = new Response();
-
-			await expect(resolve()(serving(response))(url)).resolves.toBe(response);
-
-		});
-
-		it("should relay an unsuccessful response unchanged", async () => {
-
-			const response = new Response(null, { status: NotFound });
+		it.each([
+			[ "a successful", new Response() ],
+			[ "an unsuccessful", new Response(null, { status: NotFound }) ]
+		])("should relay %s response unchanged", async (_, response) => {
 
 			await expect(resolve()(serving(response))(url)).resolves.toBe(response);
 
@@ -112,6 +96,16 @@ describe("resolve()", () => {
 	});
 
 	describe("transport failures", () => {
+
+		/**
+		 * Creates a transport failure caused by the given platform code.
+		 */
+		function caused(code: string): TypeError {
+
+			return new TypeError("fetch failed", { cause: Object.assign(new Error(), { code }) });
+
+		}
+
 
 		it.each([
 			[ "ENOTFOUND", "dns_error", BadGateway ],
@@ -175,19 +169,16 @@ describe("resolve()", () => {
 
 		});
 
-		it("should state the target of a failed exchange as the URL", async () => {
+		it.each([
+			[ "a string", url ],
+			[ "a URL", new URL(url) ],
+			[ "a request", new Request(url) ]
+		])("should state the target stated by %s input as the URL, on clones too", async (_, input) => {
 
-			const response = await resolve()(failing(new TypeError("network error")))(url);
-
-			expect(response.url).toBe(url);
-
-		});
-
-		it("should state the target stated by a request input as the URL", async () => {
-
-			const response = await resolve()(failing(new TypeError("network error")))(new Request(url));
+			const response = await resolve()(failing(new TypeError("network error")))(input);
 
 			expect(response.url).toBe(url);
+			expect(response.clone().url).toBe(url);
 
 		});
 
@@ -205,12 +196,12 @@ describe("resolve()", () => {
 
 	describe("problems", () => {
 
-		it("should restate a problem stating an origin status under that status", async () => {
+		it.each([ 300, NotFound, 599 ])("should restate a problem stating the origin status <%i> under that status", async status => {
 
-			const response = await resolve()(failing({ status: NotFound, detail: "Not Found" }))(url);
+			const response = await resolve()(failing({ status, detail: "origin failure" }))(url);
 
-			expect(response.status).toBe(NotFound);
-			expect(response.statusText).toBe("Not Found");
+			expect(response.status).toBe(status);
+			expect(response.statusText).toBe("origin failure");
 			expect(response.url).toBe(url);
 
 		});
@@ -240,7 +231,9 @@ describe("resolve()", () => {
 		it.each([
 			[ "a network error status", { status: NetworkError, detail: "fetch error" } ],
 			[ "no status", { detail: "fetch error" } ],
-			[ "a status outside the range a response admits", { status: 999, detail: "fetch error" } ]
+			[ "a successful status", { status: 200, detail: "fetch error" } ],
+			[ "a status below the redirection range", { status: 299, detail: "fetch error" } ],
+			[ "a status above the range a response admits", { status: 600, detail: "fetch error" } ]
 		])("should answer a problem stating %s as an unavailable destination", async (_, problem) => {
 
 			const response = await resolve()(failing(problem))(url);
@@ -248,6 +241,14 @@ describe("resolve()", () => {
 			expect(response.status).toBe(BadGateway);
 			expect(getProxyError(response)).toBe("destination_unavailable");
 			expect(response.statusText).toBe("fetch error");
+
+		});
+
+		it("should state the title of a problem stating no detail nor origin status as the reason phrase", async () => {
+
+			const response = await resolve()(failing({ title: "Fetch Error" }))(url);
+
+			expect(response.statusText).toBe("Fetch Error");
 
 		});
 

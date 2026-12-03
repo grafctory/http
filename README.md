@@ -39,13 +39,15 @@ import { createFetch } from "@grafctory/http";
 import { bearer } from "@grafctory/http/bearer";
 import { headers } from "@grafctory/http/headers";
 import { reject } from "@grafctory/http/reject";
+import { resolve } from "@grafctory/http/resolve";
 import { timeout } from "@grafctory/http/timeout";
 
 const client = createFetch(                // shared across the application
+	reject(),                                // rejects unless response.ok
 	bearer(() => session.token),             // Authorization header, resolved per request
 	headers({ Accept: "application/json" }), // stated on every request
 	timeout(5000),                           // gives up on a server that never replies
-	reject()                                 // rejects unless response.ok
+	resolve()                                // answers transport failures as responses, rejected above
 );
 
 const response = await client("https://api.example.com/data");
@@ -78,7 +80,7 @@ a further chain.
 > | [@grafctory/http/transport] | Custom fetch transport             |
 > | [@grafctory/http/mock]      | Mock fetch transport               |
 > | **Exchange Settlement**    |                                    |
-> | [@grafctory/http/monitor]   | Exchange reporting                 |
+> | [@grafctory/http/monitor]   | Exchange logging                   |
 > | [@grafctory/http/reject]    | Failures as rejections             |
 > | [@grafctory/http/resolve]   | Failures as responses              |
 

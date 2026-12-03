@@ -17,8 +17,8 @@
 /**
  * Uniform failure answering middleware.
  *
- * Answers every failed exchange of the wrapped {@link Fetch} implementation with a response, so that callers handle
- * transport failures and error responses alike through a single channel: a response whose `ok` is `false`.
+ * Answers every failed exchange of the wrapped {@link Fetch} implementation with a response. Callers then handle
+ * transport failures and error responses alike, as responses whose `ok` is `false`.
  *
  * It is the converse of {@link reject!reject reject}, which turns unsuccessful responses into rejections.
  *
@@ -106,16 +106,16 @@ const FailureCodes: ReadonlyArray<readonly [pattern: RegExp, error: ProxyError]>
  * - **Exchange fails** with a {@link reject!Problem Problem} stating the status of an origin response, as
  *   {@link reject!reject reject} raises for an unsuccessful one: answered with a response restating it under that
  *   status, with no proxy error
- * - **Exchange fails** with any other value, a problem stating no origin status included: answered as an unavailable
- *   destination
+ * - **Exchange fails** with any other value, including a problem stating no origin status: answered as an unavailable
+ *   destination, stating the detail or the title of a problem, or else the value itself, as the reason
  * - **Exchange is aborted** by the caller: relayed as the rejection the caller asked for, as the platform `fetch` does
  *
  * Failures are answered whether the layers below reject or throw outright.
  *
- * A synthetic response states the target URL as its `url`, on clones too, the reason the exchange failed as its
- * `statusText`, and an `application/problem+json` body describing the failure, whose `instance` names the target URL.
- * A response answering a transport failure states a `Proxy-Status` field as well, naming the client, the RFC 9209
- * error type and the reason, under the status RFC 9209 recommends for that type:
+ * A synthetic response states the target URL as its `url`, on clones too, and the reason the exchange failed as its
+ * `statusText`. Its `application/problem+json` body describes the failure, with an `instance` naming the target URL.
+ * A response answering a transport failure also states a `Proxy-Status` field, naming the client, the RFC 9209 error
+ * type and the reason. It takes the status RFC 9209 recommends for that error type:
  *
  * | Failure                                  | Error type                | Status |
  * |------------------------------------------|---------------------------|--------|
@@ -132,17 +132,17 @@ const FailureCodes: ReadonlyArray<readonly [pattern: RegExp, error: ProxyError]>
  * > [!NOTE]
  * > Failures are told apart by the `code` the platform states on the cause of the error, as Node.js and Deno do.
  * > Browsers state none, deliberately hiding why an exchange failed, so every failure there is answered as an
- * > unavailable destination; the reason phrase still states the message the browser reported.
+ * > unavailable destination. The reason phrase still states the message the browser raised.
  *
  * The middleware is best declared late in a chain, right above the transport, so that the layers above it see every
- * failure as a response: {@link throttle!throttle throttle} retries the transient ones, such as timeouts and connection
- * resets, while relaying permanent ones, such as certificate failures, as they stand, and
- * {@link monitor!monitor monitor} logs them with their reason.
+ * failure as a response. {@link throttle!throttle throttle} then retries the transient ones, such as timeouts and
+ * connection resets, and relays permanent ones, such as certificate failures, as they stand. Likewise,
+ * {@link monitor!monitor monitor} logs each failure with the reason stated by the response answering it.
  *
  * > [!TIP]
  * > Restating a problem rebuilds a response from what the problem retains, so header fields the origin stated, such as
- * > `Retry-After`, are lost: declare {@link reject!reject reject} above this middleware, rather than below it, so that
- * > it raises problems for the responses this middleware answers rather than the converse.
+ * > `Retry-After`, are lost. {@link reject!reject reject} is thus best declared above this middleware rather than
+ * > below it, so that it raises problems for the responses this middleware answers rather than the converse.
  *
  * @returns A {@link Middleware} wrapping a {@link Fetch} implementation with one answering every failed exchange with
  *     a synthetic response rather than a rejection, but for a caller abort
@@ -164,7 +164,7 @@ export function resolve(): Middleware {
 
 			return new Promise<Response>(settle => settle(fetch(input, init))).catch((error: unknown) => {
 
-				if ( isError(error) && error.name === "AbortError" ) { // a caller cancellation is relayed, as native fetch does
+				if ( isError(error) && error.name === "AbortError" ) { // a caller abort is relayed, as fetch does
 
 					throw error;
 
@@ -215,8 +215,8 @@ function answer(target: string, error: unknown): Response {
 /**
  * Classifies why an exchange failed.
  *
- * Reads the name of the error and the `code` of its cause, as a platform states the actual reason only there; a
- * failure stating neither, as browsers report every failure, is read as an unavailable destination.
+ * Reads the name of the error and the `code` of its cause, as a platform states the actual reason only there. A
+ * failure stating neither, as every browser failure does, is read as an unavailable destination.
  *
  * @param error The value the exchange failed with
  *

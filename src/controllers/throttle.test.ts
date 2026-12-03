@@ -49,19 +49,6 @@ function failing(status: number, after?: string): Response {
 
 }
 
-/**
- * Runs a task, reporting the time it took to complete in milliseconds.
- */
-async function elapsed(task: () => Promise<unknown>): Promise<number> {
-
-	const start = Date.now();
-
-	await task();
-
-	return Date.now()-start;
-
-}
-
 
 describe("throttle()", () => {
 
@@ -255,6 +242,20 @@ describe("throttle()", () => {
 
 	describe("retry delays", () => {
 
+		/**
+		 * Runs a task, reporting the time it took to complete in milliseconds.
+		 */
+		async function elapsed(task: () => Promise<unknown>): Promise<number> {
+
+			const start = Date.now();
+
+			await task();
+
+			return Date.now()-start;
+
+		}
+
+
 		// the delay asked for is capped by `maximum`, so that an exchange observes it without holding up the suite
 
 		it("should honour a delay asked for as delta seconds", async () => {
@@ -293,6 +294,19 @@ describe("throttle()", () => {
 
 			expect(wait).toBeLessThan(90);
 			expect(mock).toHaveBeenCalledTimes(2);
+
+		});
+
+	});
+
+	describe("options", () => {
+
+		it.each([
+			[ "minimum", { minimum: -1 } ],
+			[ "maximum", { maximum: -1 } ]
+		])("should reject an out of range %s", async (_, options) => {
+
+			expect(() => throttle(options)).toThrow(Error);
 
 		});
 

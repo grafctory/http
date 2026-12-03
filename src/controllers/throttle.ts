@@ -90,7 +90,7 @@ const TransientErrors: ReadonlyArray<string> = [
  *
  * > [!IMPORTANT]
  * > Retries are driven by responses, so this middleware is to be declared after any middleware converting responses
- * > into rejections, as {@link reject!reject reject} does: a failure already reported as a {@link Problem} is no
+ * > into rejections, as {@link reject!reject reject} does: a failure already raised as a {@link Problem} is no
  * > longer a response and is relayed to the caller without being retried.
  * >
  * > ```typescript
@@ -121,7 +121,6 @@ export function throttle({ attempts = 1, ...options }: Parameters<typeof createT
 
 } = {}): Middleware {
 
-
 	const throttle = createThrottle(options);
 
 	return fetcher => async (request, init) => {
@@ -134,7 +133,7 @@ export function throttle({ attempts = 1, ...options }: Parameters<typeof createT
 
 				const response = await fetcher(request, init);
 
-				if ( response.ok ) { // that is, a 2xx status
+				if ( response.ok ) {
 
 					return response;
 
@@ -179,11 +178,9 @@ export function throttle({ attempts = 1, ...options }: Parameters<typeof createT
 
 		}
 
-		function after({ headers }: Response): number { // the delay the response asks for (ms), or 0 if none is stated
+		function after({ headers }: Response): number { // the delay the response asks for, in milliseconds
 
 			const retry = headers.get("Retry-After");
-
-			// delta seconds, falling back to the HTTP date form; 0 unless a delay still to elapse is stated
 
 			return parseDuration(retry) ?? Math.max(0, (parseInstant(retry) ?? 0)-Date.now());
 

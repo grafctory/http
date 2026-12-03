@@ -375,40 +375,6 @@ describe("parseInteger()", () => {
 
 });
 
-describe("parseDuration()", () => {
-
-	it("should convert delta seconds to milliseconds", async () => {
-
-		expect(parseDuration("60")).toBe(60_000);
-
-	});
-
-	it("should tolerate whitespace around delta seconds", async () => {
-
-		expect(parseDuration(" 60 ")).toBe(60_000);
-
-	});
-
-	it("should cap a duration beyond the representable range", async () => {
-
-		expect(parseDuration("99999999999")).toBe(2_147_483_648_000);
-
-	});
-
-	it.each([
-		null, undefined, "", "  ", "unknown", "-60",
-		"+60", // a signed form
-		"1.5", // a fractional form
-		"1e3", // an exponent form
-		"0x10" // a hexadecimal form
-	])("should report no duration for <%s>", async value => {
-
-		expect(parseDuration(value)).toBeUndefined();
-
-	});
-
-});
-
 describe("parseInstant()", () => {
 
 	const instant = Date.UTC(1994, 10, 6, 8, 49, 37);
@@ -458,6 +424,40 @@ describe("parseInstant()", () => {
 	])("should report no instant for <%s>", async date => {
 
 		expect(parseInstant(date)).toBeUndefined();
+
+	});
+
+});
+
+describe("parseDuration()", () => {
+
+	it("should convert delta seconds to milliseconds", async () => {
+
+		expect(parseDuration("60")).toBe(60_000);
+
+	});
+
+	it("should tolerate whitespace around delta seconds", async () => {
+
+		expect(parseDuration(" 60 ")).toBe(60_000);
+
+	});
+
+	it("should cap a duration beyond the representable range", async () => {
+
+		expect(parseDuration("99999999999")).toBe(2_147_483_648_000);
+
+	});
+
+	it.each([
+		null, undefined, "", "  ", "unknown", "-60",
+		"+60", // a signed form
+		"1.5", // a fractional form
+		"1e3", // an exponent form
+		"0x10" // a hexadecimal form
+	])("should report no duration for <%s>", async value => {
+
+		expect(parseDuration(value)).toBeUndefined();
 
 	});
 
@@ -687,7 +687,6 @@ describe("parseItem()", () => {
 
 });
 
-
 describe("createProxyResponse()", () => {
 
 	it.each([
@@ -734,45 +733,12 @@ describe("createProxyResponse()", () => {
 
 	});
 
+	// reason phrase sanitising and clipping are inherited from createProblemResponse() and exercised there
+
 	it("should state the details as the reason phrase", async () => {
 
 		expect(createProxyResponse(url, "connection_refused", "fetch failed (ECONNREFUSED)").statusText)
 			.toBe("fetch failed (ECONNREFUSED)");
-
-	});
-
-	it("should drop from the reason phrase the characters it doesn't admit", async () => {
-
-		expect(createProxyResponse(url, "destination_unavailable", "a\nb…c\té").statusText)
-			.toBe("abc\té");
-
-	});
-
-	it("should clip an overlong reason phrase", async () => {
-
-		const details = "x".repeat(500);
-		const { statusText } = createProxyResponse(url, "destination_unavailable", details);
-
-		expect(statusText).toMatch(/^x+$/);
-		expect(statusText.length).toBeLessThan(details.length);
-
-	});
-
-	it("should state the target as its URL", async () => {
-
-		expect(createProxyResponse(url, "dns_error", "reason").url).toBe(url);
-
-	});
-
-	it("should state the target, status, reason phrase and proxy status on clones", async () => {
-
-		const response = createProxyResponse(url, "dns_error", "reason");
-		const clone = response.clone();
-
-		expect(clone.url).toBe(url);
-		expect(clone.status).toBe(response.status);
-		expect(clone.statusText).toBe(response.statusText);
-		expect(clone.headers.get("proxy-status")).toBe(response.headers.get("proxy-status"));
 
 	});
 
@@ -785,11 +751,22 @@ describe("createProxyResponse()", () => {
 
 	});
 
-	it("should state the problem body on clones", async () => {
+	it("should state the target as its URL", async () => {
+
+		expect(createProxyResponse(url, "dns_error", "reason").url).toBe(url);
+
+	});
+
+	it("should state the target, status, reason phrase, proxy status and body on clones", async () => {
 
 		const response = createProxyResponse(url, "dns_error", "reason");
+		const clone = response.clone();
 
-		expect(await response.clone().json()).toEqual(await response.json());
+		expect(clone.url).toBe(url);
+		expect(clone.status).toBe(response.status);
+		expect(clone.statusText).toBe(response.statusText);
+		expect(clone.headers.get("proxy-status")).toBe(response.headers.get("proxy-status"));
+		expect(await clone.json()).toEqual(await response.json());
 
 	});
 
@@ -797,9 +774,9 @@ describe("createProxyResponse()", () => {
 
 describe("createProblemResponse()", () => {
 
-	it("should answer with the status the problem states", async () => {
+	it.each([ 200, 404, 599 ])("should answer with the status <%i> the problem states", async status => {
 
-		expect(createProblemResponse(url, { status: 404 }).status).toBe(404);
+		expect(createProblemResponse(url, { status }).status).toBe(status);
 
 	});
 
@@ -848,6 +825,15 @@ describe("createProblemResponse()", () => {
 
 	});
 
+	it.each([ 204, 205, 304 ])("should answer with no body under <%i>", async status => {
+
+		const response = createProblemResponse(url, { status, detail: "reason" });
+
+		expect(response.body).toBeNull();
+		expect(response.clone().body).toBeNull();
+
+	});
+
 	it("should state the given header fields", async () => {
 
 		const response = createProblemResponse(url, { status: 404 }, { "Proxy-Status": "grafctory" });
@@ -875,9 +861,9 @@ describe("createProblemResponse()", () => {
 
 	});
 
-	it("should reject a status outside the range a response admits", async () => {
+	it.each([ 0, 199, 600 ])("should reject the status <%i> outside the range a response admits", async status => {
 
-		expect(() => createProblemResponse(url, { status: 0 })).toThrow(RangeError);
+		expect(() => createProblemResponse(url, { status })).toThrow(RangeError);
 
 	});
 
@@ -904,6 +890,12 @@ describe("getFailure()", () => {
 		const cause = new Error("connection refused");
 
 		expect(getFailure(new TypeError("fetch failed", { cause }))).toBe("fetch failed (connection refused)");
+
+	});
+
+	it("should describe an error whose cause is not an error by its message alone", async () => {
+
+		expect(getFailure(new TypeError("fetch failed", { cause: "refused" }))).toBe("fetch failed");
 
 	});
 

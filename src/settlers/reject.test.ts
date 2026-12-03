@@ -14,130 +14,322 @@
  * limitations under the License.
  */
 
-import { describe, expect, it, vi } from "vitest";
-import { BadGateway, NetworkError } from "../index.js";
+import { describe, expect, it, type Mock, vi } from "vitest";
+import { BadGateway, type Fetch, NetworkError } from "../index.js";
 import { isProblem, type Problem, reject, toProblem } from "./reject.js";
 import { resolve } from "./resolve.js";
 
 
+const url = "https://api.example.com/data";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 describe("isProblem()", () => {
 
 	it.each([
-		["type", { type: "about:blank" }],
-		["title", { title: "Not Found" }],
-		["instance", { instance: "/api/users/123" }],
-		["status", { status: 404 }],
-		["detail", { detail: "Resource /api/users/123 does not exist" }],
-		["report", { report: { timestamp: "2025-12-02T10:30:00Z" } }]
-	])("should accept an object carrying %s alone", (_, value) => {
+		[ "type", { type: "about:blank" } ],
+		[ "status", { status: 404 } ],
+		[ "title", { title: "Not Found" } ],
+		[ "detail", { detail: "Resource /api/users/123 does not exist" } ],
+		[ "instance", { instance: "/api/users/123" } ],
+		[ "report", { report: { timestamp: "2025-12-02T10:30:00Z" } } ]
+	])("should accept an object carrying %s alone", async (_, value) => {
+
 		expect(isProblem(value)).toBeTruthy();
+
 	});
 
-	it("should accept a member present with an undefined value", () => {
+	it("should accept a member present with an undefined value", async () => {
+
 		expect(isProblem({ status: undefined })).toBeTruthy();
+
 	});
 
-	it("should accept extension members alongside a known member", () => {
-		expect(isProblem({ status: 404, balance: 30, accounts: ["/account/12345"] })).toBeTruthy();
-	});
+	it("should accept extension members alongside a known member", async () => {
 
-	it.each([
-		["an empty object", {}],
-		["only extension members", { balance: 30 }]
-	])("should reject an object carrying no known member: %s", (_, value) => {
-		expect(isProblem(value)).toBeFalsy();
+		expect(isProblem({ status: 404, balance: 30, accounts: [ "/account/12345" ] })).toBeTruthy();
+
 	});
 
 	it.each([
-		["type", { type: 0 }],
-		["title", { title: 0 }],
-		["instance", { instance: 0 }],
-		["status", { status: "404" }],
-		["detail", { detail: 0 }],
-		["report", { report: () => undefined }]
-	])("should reject an object carrying a malformed %s member", (_, value) => {
+		[ "an empty object", {} ],
+		[ "only extension members", { balance: 30 } ]
+	])("should reject an object carrying no known member: %s", async (_, value) => {
+
 		expect(isProblem(value)).toBeFalsy();
+
 	});
 
 	it.each([
-		["null", null],
-		["undefined", undefined],
-		["a string", "Not Found"],
-		["a number", 404],
-		["an array", [{ status: 404 }]],
-		["an error", new Error("Network error")]
-	])("should reject %s", (_, value) => {
+		[ "type", { type: 0 } ],
+		[ "status", { status: "404" } ],
+		[ "title", { title: 0 } ],
+		[ "detail", { detail: 0 } ],
+		[ "instance", { instance: 0 } ],
+		[ "report", { report: () => undefined } ]
+	])("should reject an object carrying a malformed %s member", async (_, value) => {
+
 		expect(isProblem(value)).toBeFalsy();
+
+	});
+
+	it.each([
+		[ "null", null ],
+		[ "undefined", undefined ],
+		[ "a string", "Not Found" ],
+		[ "a number", 404 ],
+		[ "an array", [ { status: 404 } ] ],
+		[ "an error", new Error("Network error") ]
+	])("should reject %s", async (_, value) => {
+
+		expect(isProblem(value)).toBeFalsy();
+
 	});
 
 });
 
 describe("toProblem()", () => {
 
-	it("should take a problem as it stands", () => {
+	it("should take a problem as it stands", async () => {
+
 		expect(toProblem({ status: 404, detail: "Not Found", balance: 30 }))
 			.toEqual({ status: 404, detail: "Not Found", balance: 30 });
+
 	});
 
-	it("should convert an error to its name and message alone", () => {
+	it("should convert an error to its name and message alone", async () => {
+
 		const error = new Error("Network error", { cause: new TypeError("Failed to fetch") });
 
-		expect(toProblem(error)).toStrictEqual({
-			status: NetworkError,
-			title: "Error",
-			detail: "Network error"
-		});
+		expect(toProblem(error)).toStrictEqual({ status: NetworkError, title: "Error", detail: "Network error" });
+
 	});
 
 	it.each([
-		["an object", { balance: 30 }],
-		["a scalar", "Network error"]
-	])("should carry %s as report", (_, value) => {
+		[ "an object", { balance: 30 } ],
+		[ "a scalar", "Network error" ]
+	])("should carry %s as report", async (_, value) => {
+
 		expect(toProblem(value)).toEqual({ status: NetworkError, report: value });
+
 	});
 
 	it.each([
-		["undefined", undefined, "undefined"],
-		["a function", () => undefined, "() => undefined"]
-	])("should render %s as detail", (_, value, detail) => {
+		[ "undefined", undefined, "undefined" ],
+		[ "a function", () => undefined, "() => undefined" ]
+	])("should render %s as detail", async (_, value, detail) => {
+
 		expect(toProblem(value)).toEqual({ status: NetworkError, detail });
+
 	});
 
-	it("should return an immutable problem", () => {
+	it("should return an immutable problem", async () => {
+
 		expect(Object.isFrozen(toProblem({ status: 404 }))).toBeTruthy();
+
 	});
 
 });
 
 describe("reject()", () => {
 
-	describe("successful responses", () => {
+	/**
+	 * Creates a mock fetch answering with the given response.
+	 */
+	function serving(response: Response): Mock<Fetch> {
 
-		it("should resolve with response when response.ok is true", async () => {
-			const mockResponse = {
-				ok: true,
-				status: 200,
-				statusText: "OK"
-			} as Response;
+		return vi.fn<Fetch>().mockResolvedValue(response);
 
-			const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(mockResponse);
-			const guard = reject()(mockFetch);
+	}
 
-			const result = await guard("https://api.example.com/data");
+	/**
+	 * Creates an unsuccessful response stating the given body under the given media type.
+	 */
+	function failing(body: BodyInit | null, type?: string): Response {
 
-			expect(result).toBe(mockResponse);
-			expect(mockFetch).toHaveBeenCalledWith("https://api.example.com/data", undefined);
+		return new Response(body, {
+			status: 400,
+			statusText: "Bad Request",
+			headers: type === undefined ? {} : { "Content-Type": type }
 		});
 
-		it("should pass through init parameter to base fetch", async () => {
-			const mockResponse = { ok: true, status: 200 } as Response;
-			const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(mockResponse);
-			const guard = reject()(mockFetch);
+	}
 
-			const init: RequestInit = { method: "POST", headers: { "Content-Type": "application/json" } };
-			await guard("https://api.example.com/data", init);
+	/**
+	 * Performs an exchange answered with the given response, reporting the value it is rejected with.
+	 */
+	async function rejecting(response: Response): Promise<unknown> {
 
-			expect(mockFetch).toHaveBeenCalledWith("https://api.example.com/data", init);
+		return reject()(serving(response))(url).then(
+			() => expect.unreachable("an unsuccessful response was resolved"),
+			(error: unknown) => error
+		);
+
+	}
+
+
+	describe("successful responses", () => {
+
+		it.each([ 200, 204, 299 ])("should resolve with a response stating <%i> unchanged", async status => {
+
+			const response = new Response(null, { status });
+
+			await expect(reject()(serving(response))(url)).resolves.toBe(response);
+
+		});
+
+		it("should relay exchanges as they stand", async () => {
+
+			const mock = serving(new Response());
+			const init: RequestInit = { method: "POST", body: "content" };
+
+			await reject()(mock)(url, init);
+
+			expect(mock).toHaveBeenCalledWith(url, init);
+
+		});
+
+	});
+
+	describe("unsuccessful responses", () => {
+
+		it.each([ 304, 404, 500 ])("should reject a response stating <%i> with its status and reason phrase", async status => {
+
+			const response = new Response(null, { status, statusText: "Failure" });
+
+			expect(await rejecting(response)).toStrictEqual({ status, detail: "Failure" });
+
+		});
+
+		it.each([
+			[ "a bodiless response", failing(null) ],
+			[ "a response stating a problem body", failing(JSON.stringify({ title: "Failure" }), "application/problem+json") ]
+		])("should reject %s with an immutable problem", async (_, response) => {
+
+			expect(Object.isFrozen(await rejecting(response))).toBeTruthy();
+
+		});
+
+	});
+
+	describe("problem bodies", () => {
+
+		it("should adopt a problem body as the problem", async () => {
+
+			const body = { type: "validation-error", detail: "Invalid email", fields: [ "email" ] };
+
+			expect(await rejecting(failing(JSON.stringify(body), "application/problem+json")))
+				.toStrictEqual({ status: 400, ...body });
+
+		});
+
+		it("should let the members of a problem body take precedence over the status and reason phrase", async () => {
+
+			const body = { status: 409, detail: "Conflict" };
+
+			expect(await rejecting(failing(JSON.stringify(body), "application/problem+json"))).toStrictEqual(body);
+
+		});
+
+		it("should state the status and reason phrase where a problem body states none", async () => {
+
+			const body = { title: "Validation Error" };
+
+			expect(await rejecting(failing(JSON.stringify(body), "application/problem+json; charset=utf-8")))
+				.toStrictEqual({ status: 400, detail: "Bad Request", title: "Validation Error" });
+
+		});
+
+		it("should report a problem body stating no problem", async () => {
+
+			const body = { fields: [ "email" ] };
+
+			expect(await rejecting(failing(JSON.stringify(body), "application/problem+json")))
+				.toStrictEqual({ status: 400, detail: "Bad Request", report: body });
+
+		});
+
+	});
+
+	describe("text bodies", () => {
+
+		it.each([
+			"text/plain",
+			"text/plain; charset=utf-8"
+		])("should report a <%s> body as text", async type => {
+
+			expect(await rejecting(failing("Invalid request parameters", type)))
+				.toStrictEqual({ status: 400, detail: "Bad Request", report: "Invalid request parameters" });
+
+		});
+
+	});
+
+	describe("JSON bodies", () => {
+
+		it.each([
+			"application/json",
+			"application/json; charset=utf-8",
+			"application/ld+json"
+		])("should report a <%s> body as parsed JSON", async type => {
+
+			const body = { "@context": "http://schema.org", "errors": [ "field1", "field2" ] };
+
+			expect(await rejecting(failing(JSON.stringify(body), type)))
+				.toStrictEqual({ status: 400, detail: "Bad Request", report: body });
+
+		});
+
+		it("should report a JSON body resembling a problem rather than adopt it", async () => {
+
+			const body = { status: 404, detail: "inner detail" };
+
+			expect(await rejecting(failing(JSON.stringify(body), "application/json")))
+				.toStrictEqual({ status: 400, detail: "Bad Request", report: body });
+
+		});
+
+	});
+
+	describe("unreadable bodies", () => {
+
+		/**
+		 * Creates a body failing as it is read.
+		 */
+		function broken(): ReadableStream {
+
+			return new ReadableStream({ start: controller => controller.error(new Error("broken")) });
+
+		}
+
+
+		it.each([
+			[ "a text body failing to be read", broken(), "text/plain" ],
+			[ "a JSON body failing to be read", broken(), "application/json" ],
+			[ "a malformed JSON body", "{", "application/json" ],
+			[ "a malformed problem body", "{", "application/problem+json" ]
+		])("should reject %s with no report", async (_, body, type) => {
+
+			expect(await rejecting(failing(body, type))).toStrictEqual({ status: 400, detail: "Bad Request" });
+
+		});
+
+	});
+
+	describe("other bodies", () => {
+
+		it.each([
+			[ "a <text/html> body", "text/html" ],
+			[ "an <application/xml> body", "application/xml" ],
+			[ "a body stating no media type", undefined ]
+		])("should reject %s with no report", async (_, type) => {
+
+			// an untyped blob, as a string body would be implicitly typed as `text/plain`
+
+			expect(await rejecting(failing(new Blob([ "<error/>" ]), type)))
+				.toStrictEqual({ status: 400, detail: "Bad Request" });
+
 		});
 
 	});
@@ -145,371 +337,40 @@ describe("reject()", () => {
 	describe("rejections", () => {
 
 		it.each([
-			["a transport failure", new TypeError("Failed to fetch")],
-			["a failure raised by a middleware", new Error("broken")],
-			["an abort", new DOMException("aborted", "AbortError")]
+			[ "a transport failure", new TypeError("Failed to fetch") ],
+			[ "a failure raised by a middleware", new Error("broken") ],
+			[ "an abort", new DOMException("aborted", "AbortError") ],
+			[ "a problem", { status: 404, detail: "Not Found" } satisfies Problem ]
 		])("should relay %s unchanged", async (_, error) => {
-			const mockFetch = vi.fn<typeof fetch>().mockRejectedValue(error);
-			const guard = reject()(mockFetch);
 
-			await expect(guard("https://api.example.com/data")).rejects.toBe(error);
+			await expect(reject()(vi.fn<Fetch>().mockRejectedValue(error))(url)).rejects.toBe(error);
+
 		});
 
-		it("should relay rejection values that are not Error instances", async () => {
-			const problem: Problem = { status: 404, detail: "Not Found" };
+		it("should relay the problem raised by an inner reject() unchanged", async () => {
 
-			const mockFetch = vi.fn<typeof fetch>().mockRejectedValue(problem);
-			const guard = reject()(mockFetch);
+			const response = failing("Resource not found", "text/plain");
 
-			await expect(guard("https://api.example.com/data")).rejects.toBe(problem);
-		});
+			await expect(reject()(reject()(serving(response)))(url)).rejects
+				.toStrictEqual({ status: 400, detail: "Bad Request", report: "Resource not found" });
 
-		it("should leave problems raised by an inner layer untouched", async () => {
-			const mockResponse = new Response("Resource not found", {
-				status: 404,
-				statusText: "Not Found",
-				headers: { "Content-Type": "text/plain" }
-			});
-
-			const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(mockResponse);
-			const guard = reject()(reject()(mockFetch));
-
-			await expect(guard("https://api.example.com/data"))
-				.rejects
-				.toMatchObject({
-					status: 404,
-					detail: "Not Found",
-					report: "Resource not found"
-				});
 		});
 
 	});
 
-	describe("non-ok responses with text/plain", () => {
-
-		it("should reject with Problem containing text report", async () => {
-			const mockResponse = {
-				ok: false,
-				status: 404,
-				statusText: "Not Found",
-				headers: {
-					get: vi.fn().mockReturnValue("text/plain")
-				},
-				text: vi.fn().mockResolvedValue("Resource not found")
-			} as unknown as Response;
-
-			const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(mockResponse);
-			const guard = reject()(mockFetch);
-
-			await expect(guard("https://api.example.com/missing"))
-				.rejects
-				.toMatchObject({
-					status: 404,
-					detail: "Not Found",
-					report: "Resource not found"
-				});
-		});
-
-		it("should handle text/plain with charset", async () => {
-			const mockResponse = {
-				ok: false,
-				status: 400,
-				statusText: "Bad Request",
-				headers: {
-					get: vi.fn().mockReturnValue("text/plain; charset=utf-8")
-				},
-				text: vi.fn().mockResolvedValue("Invalid request parameters")
-			} as unknown as Response;
-
-			const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(mockResponse);
-			const guard = reject()(mockFetch);
-
-			await expect(guard("https://api.example.com/data"))
-				.rejects
-				.toMatchObject({
-					status: 400,
-					report: "Invalid request parameters"
-				});
-		});
-
-		it("should reject without report if text parsing fails", async () => {
-			const mockResponse = {
-				ok: false,
-				status: 500,
-				statusText: "Internal Server Error",
-				headers: {
-					get: vi.fn().mockReturnValue("text/plain")
-				},
-				text: vi.fn().mockRejectedValue(new Error("Parse error"))
-			} as unknown as Response;
-
-			const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(mockResponse);
-			const guard = reject()(mockFetch);
-
-			await expect(guard("https://api.example.com/data"))
-				.rejects
-				.toMatchObject({
-					status: 500,
-					detail: "Internal Server Error"
-				});
-
-			const error: Problem = await guard("https://api.example.com/data").catch((e: unknown) => e as Problem);
-			expect(error.report).toBeUndefined();
-		});
-
-	});
-
-	describe("non-ok responses with JSON content types", () => {
-
-		it("should reject with Problem containing JSON report for application/json", async () => {
-			const reportData = { timestamp: "2025-12-07T10:00:00Z", errors: ["field1", "field2"] };
-			const mockResponse = {
-				ok: false,
-				status: 422,
-				statusText: "Unprocessable Entity",
-				headers: {
-					get: vi.fn().mockReturnValue("application/json")
-				},
-				json: vi.fn().mockResolvedValue(reportData)
-			} as unknown as Response;
-
-			const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(mockResponse);
-			const guard = reject()(mockFetch);
-
-			await expect(guard("https://api.example.com/data"))
-				.rejects
-				.toMatchObject({
-					status: 422,
-					detail: "Unprocessable Entity",
-					report: reportData
-				});
-		});
-
-		it("should adopt an application/problem+json body as the problem", async () => {
-			const body = { type: "validation-error", detail: "Invalid email", fields: ["email"] };
-			const mockResponse = new Response(JSON.stringify(body), {
-				status: 400,
-				statusText: "Bad Request",
-				headers: { "Content-Type": "application/problem+json" }
-			});
-
-			const error = await reject()(vi.fn<typeof fetch>().mockResolvedValue(mockResponse))("https://api.example.com/data")
-				.catch((e: unknown) => e as Problem);
-
-			expect(error).toEqual({ status: 400, ...body });
-			expect(Object.isFrozen(error)).toBeTruthy();
-		});
-
-		it("should state the response status and reason phrase where the problem body states none", async () => {
-			const mockResponse = new Response(JSON.stringify({ title: "Validation Error" }), {
-				status: 400,
-				statusText: "Bad Request",
-				headers: { "Content-Type": "application/problem+json; charset=utf-8" }
-			});
-
-			await expect(reject()(vi.fn<typeof fetch>().mockResolvedValue(mockResponse))("https://api.example.com/data"))
-				.rejects
-				.toEqual({ status: 400, detail: "Bad Request", title: "Validation Error" });
-		});
-
-		it("should report an application/problem+json body that is not a problem", async () => {
-			const body = { fields: ["email"] };
-			const mockResponse = new Response(JSON.stringify(body), {
-				status: 400,
-				statusText: "Bad Request",
-				headers: { "Content-Type": "application/problem+json" }
-			});
-
-			await expect(reject()(vi.fn<typeof fetch>().mockResolvedValue(mockResponse))("https://api.example.com/data"))
-				.rejects
-				.toEqual({ status: 400, detail: "Bad Request", report: body });
-		});
-
-		it("should handle application/ld+json", async () => {
-			const reportData = { "@context": "http://schema.org", "@type": "Error" };
-			const mockResponse = {
-				ok: false,
-				status: 500,
-				statusText: "Internal Server Error",
-				headers: {
-					get: vi.fn().mockReturnValue("application/ld+json")
-				},
-				json: vi.fn().mockResolvedValue(reportData)
-			} as unknown as Response;
-
-			const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(mockResponse);
-			const guard = reject()(mockFetch);
-
-			await expect(guard("https://api.example.com/data"))
-				.rejects
-				.toMatchObject({
-					status: 500,
-					report: reportData
-				});
-		});
-
-		it("should handle JSON with charset", async () => {
-			const reportData = { error: "unauthorized" };
-			const mockResponse = {
-				ok: false,
-				status: 401,
-				statusText: "Unauthorized",
-				headers: {
-					get: vi.fn().mockReturnValue("application/json; charset=utf-8")
-				},
-				json: vi.fn().mockResolvedValue(reportData)
-			} as unknown as Response;
-
-			const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(mockResponse);
-			const guard = reject()(mockFetch);
-
-			await expect(guard("https://api.example.com/data"))
-				.rejects
-				.toMatchObject({
-					status: 401,
-					report: reportData
-				});
-		});
-
-		it("should reject without report if JSON parsing fails", async () => {
-			const mockResponse = {
-				ok: false,
-				status: 500,
-				statusText: "Internal Server Error",
-				headers: {
-					get: vi.fn().mockReturnValue("application/json")
-				},
-				json: vi.fn().mockRejectedValue(new Error("Invalid JSON"))
-			} as unknown as Response;
-
-			const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(mockResponse);
-			const guard = reject()(mockFetch);
-
-			await expect(guard("https://api.example.com/data"))
-				.rejects
-				.toMatchObject({
-					status: 500,
-					detail: "Internal Server Error"
-				});
-
-			const error: Problem = await guard("https://api.example.com/data").catch((e: unknown) => e as Problem);
-			expect(error.report).toBeUndefined();
-		});
-
-		it("should report a JSON body that structurally resembles a Problem", async () => {
-			const reportData = { status: 404, detail: "inner detail" };
-			const mockResponse = {
-				ok: false,
-				status: 500,
-				statusText: "Internal Server Error",
-				headers: {
-					get: vi.fn().mockReturnValue("application/json")
-				},
-				json: vi.fn().mockResolvedValue(reportData)
-			} as unknown as Response;
-
-			const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(mockResponse);
-			const guard = reject()(mockFetch);
-
-			await expect(guard("https://api.example.com/data"))
-				.rejects
-				.toMatchObject({
-					status: 500,
-					report: reportData
-				});
-		});
-
-	});
-
-	describe("responses answered by resolve()", () => {
+	describe("pairing with resolve()", () => {
 
 		it("should raise the problem a resolve() declared after it describes", async () => {
+
 			const cause = Object.assign(new Error(), { code: "ECONNREFUSED" });
-			const failing = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("fetch failed", { cause }));
+			const failure = vi.fn<Fetch>().mockRejectedValue(new TypeError("fetch failed", { cause }));
 
-			await expect(reject()(resolve()(failing))("https://api.example.com/data"))
-				.rejects
-				.toEqual({
-					status: BadGateway,
-					detail: "fetch failed (ECONNREFUSED)",
-					instance: "https://api.example.com/data"
-				});
-		});
+			await expect(reject()(resolve()(failure))(url)).rejects.toStrictEqual({
+				status: BadGateway,
+				detail: "fetch failed (ECONNREFUSED)",
+				instance: url
+			});
 
-	});
-
-	describe("non-ok responses with other content types", () => {
-
-		it("should reject with Problem without report for text/html", async () => {
-			const mockResponse = {
-				ok: false,
-				status: 404,
-				statusText: "Not Found",
-				headers: {
-					get: vi.fn().mockReturnValue("text/html")
-				}
-			} as unknown as Response;
-
-			const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(mockResponse);
-			const guard = reject()(mockFetch);
-
-			await expect(guard("https://api.example.com/data"))
-				.rejects
-				.toMatchObject({
-					status: 404,
-					detail: "Not Found"
-				});
-
-			const error: Problem = await guard("https://api.example.com/data").catch((e: unknown) => e as Problem);
-			expect(error.report).toBeUndefined();
-		});
-
-		it("should reject with Problem without report for application/xml", async () => {
-			const mockResponse = {
-				ok: false,
-				status: 503,
-				statusText: "Service Unavailable",
-				headers: {
-					get: vi.fn().mockReturnValue("application/xml")
-				}
-			} as unknown as Response;
-
-			const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(mockResponse);
-			const guard = reject()(mockFetch);
-
-			await expect(guard("https://api.example.com/data"))
-				.rejects
-				.toMatchObject({
-					status: 503,
-					detail: "Service Unavailable"
-				});
-
-			const error: Problem = await guard("https://api.example.com/data").catch((e: unknown) => e as Problem);
-			expect(error.report).toBeUndefined();
-		});
-
-		it("should reject with Problem without report when Content-Type is null", async () => {
-			const mockResponse = {
-				ok: false,
-				status: 500,
-				statusText: "Internal Server Error",
-				headers: {
-					get: vi.fn().mockReturnValue(null)
-				}
-			} as unknown as Response;
-
-			const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(mockResponse);
-			const guard = reject()(mockFetch);
-
-			await expect(guard("https://api.example.com/data"))
-				.rejects
-				.toMatchObject({
-					status: 500,
-					detail: "Internal Server Error"
-				});
-
-			const error: Problem = await guard("https://api.example.com/data").catch((e: unknown) => e as Problem);
-			expect(error.report).toBeUndefined();
 		});
 
 	});

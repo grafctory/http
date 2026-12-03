@@ -24,15 +24,15 @@
  * Malformed input is reported as stated or as missing, never as an error, so the consumer decides how to handle
  * whatever a peer got wrong.
  *
- * Failures no server answered are turned into synthetic responses stating why, as an intermediary would state them on
- * the origin's behalf. The proxy error a response states, whoever answered it, is read back from `Proxy-Status`.
+ * Failures are turned into synthetic responses carrying problem details, as an intermediary would answer them on the
+ * origin's behalf. The proxy error a response states, whoever answered it, is read back from `Proxy-Status`.
  *
  * @module
  *
  * @see {@link https://www.rfc-editor.org/rfc/rfc9110#section-5 RFC 9110 § 5 - Fields}
  */
 
-import { isError, isString, Nullable } from "@grafctory/core";
+import { isError, isString, type Nullable } from "@grafctory/core";
 import { immutable } from "@grafctory/core/values";
 
 
@@ -466,8 +466,7 @@ export function parseInstant(value: Nullable<string>): undefined | number {
 
 	const date = value ?? "";
 
-	// the two `GMT`-suffixed formats state the same components in the same order, a two-digit year telling the obsolete
-	// `rfc850-date` apart from the preferred `IMF-fixdate`
+	// `IMF-fixdate` and the obsolete `rfc850-date` state the same components in the same order
 
 	const suffixed = FixdatePattern.exec(date) ?? RFC850Pattern.exec(date);
 	const asctime = AsctimePattern.exec(date);
@@ -721,8 +720,8 @@ export function parseItem(value: Nullable<string>): readonly [value: string, par
  * - `status` is the one RFC 9209 recommends for `error`
  * - `Proxy-Status` states the client identifier, `error`, and `details` reduced to the characters a structured field
  *   string admits
- * - `statusText`, `url` and the body are stated as {@link createProblemResponse} states them, the problem described
- *   by the response status and by `details`
+ * - `statusText`, `url` and the problem body are stated as {@link createProblemResponse} states them, the problem
+ *   stating the status RFC 9209 recommends for `error` and `details` as its `detail`
  *
  * @param target The URL of the exchange being answered
  * @param error The proxy error type naming why the exchange is answered in place of the origin server
@@ -801,8 +800,8 @@ export function createProblemResponse(target: string, problem: {
 /**
  * Describes why an exchange failed.
  *
- * Extends the message of the error with the `code` or else the message of its `cause`, as a client may state the
- * actual reason only there, behind a generic message such as `fetch failed` that names no resource and no reason.
+ * Extends the message of the error with the `code`, or else the message, of its `cause`. A client may state the actual
+ * reason only there, behind a generic message such as `fetch failed` that names no resource and no reason.
  *
  * @param error The error the exchange failed with
  *
@@ -838,7 +837,7 @@ export function getFailureCode(error: unknown): undefined | string {
  * Retrieves the proxy error a response states.
  *
  * Reads the first `Proxy-Status` member stating an `error` parameter, whoever the intermediary stating it, so that a
- * failure reported by a gateway along the path reads the same as one reported by the client stack.
+ * failure stated by a gateway along the path reads the same as one stated by the client stack.
  *
  * @param response The response the proxy error is to be retrieved from
  *
