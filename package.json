@@ -100,7 +100,7 @@
     "proof": "ush up npx typedoc --watch + ush ws --open docs"
   },
   "dependencies": {
-    "@grafctory/core": "^0.14.3"
+    "@grafctory/core": "^0.15.0"
   },
   "devDependencies": {
     "@grafctory/rack": "^0.8.3",
