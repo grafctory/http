@@ -1,21 +1,12 @@
 {
   "tsconfig": "./tsconfig.build.json",
-  "externalSymbolLinkMappings": {
-    "@grafctory/core": {
-      "*": "https://grafctory.github.io/core/"
-    },
-    "global": {
-      "Error": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error",
-      "RangeError": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RangeError",
-      "TypeError": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/TypeError"
-    }
-  },
+  "hostedBaseUrl": "https://grafctory.github.io/http/",
   "includeVersion": true,
   "excludeExternals": true,
+  "sortEntryPoints": false,
   "sort": [
     "source-order"
   ],
-  "sortEntryPoints": false,
   "categorizeByGroup": true,
   "groupOrder": [
     "Variables",
@@ -29,6 +20,29 @@
     "5xx Codes"
   ],
   "useFirstParagraphOfCommentAsSummary": true,
+  "externalSymbolLinkMappings": {
+    "global": {
+      "Error": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error",
+      "RangeError": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/RangeError",
+      "TypeError": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/TypeError"
+    },
+    "typescript": {
+      "ArrayBuffer": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/ArrayBuffer",
+      "Headers": "https://developer.mozilla.org/en-US/docs/Web/API/Headers",
+      "HeadersInit": "https://developer.mozilla.org/en-US/docs/Web/API/Headers/Headers#init",
+      "Promise": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise",
+      "ReadonlyMap": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Map",
+      "Request": "https://developer.mozilla.org/en-US/docs/Web/API/Request",
+      "RequestInfo": "https://developer.mozilla.org/en-US/docs/Web/API/Window/fetch#resource",
+      "RequestInit": "https://developer.mozilla.org/en-US/docs/Web/API/RequestInit",
+      "Response": "https://developer.mozilla.org/en-US/docs/Web/API/Response",
+      "Uint8Array": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Uint8Array",
+      "URL": "https://developer.mozilla.org/en-US/docs/Web/API/URL"
+    },
+    "@grafctory/core": {
+      "*": "https://grafctory.github.io/core/"
+    }
+  },
   "favicon": "https://www.metreeca.com/200.svg",
   "sourceLinkExternal": true,
   "markdownLinkExternal": true,

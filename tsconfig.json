@@ -3,13 +3,14 @@
     "rootDir": "src",
     "outDir": "dist",
     "strict": true,
-    "skipLibCheck": true,
     "target": "ES2022",
     "module": "NodeNext",
+    "resolveJsonModule": true,
     "isolatedModules": true,
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
+    "skipLibCheck": true,
     "customConditions": [
       "@grafctory/source"
     ]
